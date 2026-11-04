@@ -1,0 +1,81 @@
+@* Expense rows: a table on tablets/desktop, stacked cards on phones. *@
+@if (Items.Count == 0)
+{
+    <div class="text-center text-body-secondary py-4 small">No expenses to show.</div>
+}
+else
+{
+    <div class="table-responsive d-none d-md-block">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Expense</th>
+                    <th>Paid by</th>
+                    @if (!Compact) { <th>Split</th> }
+                    <th class="text-end">Amount</th>
+                    <th class="text-center" style="width:3rem"><i class="bi bi-paperclip" title="Receipts"></i></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var e in Items)
+                {
+                    <tr class="cursor-pointer" @onclick="() => OnOpen.InvokeAsync(e.Id)">
+                        <td class="text-nowrap">@Ui.ShortDate(e.ExpenseDate)</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="tf-cat-icon" style="background:@e.CategoryColor"><i class="bi bi-@e.CategoryIcon"></i></span>
+                                <div>
+                                    <div class="fw-semibold">@e.Title</div>
+                                    <div class="text-body-secondary">@e.CategoryName</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>@e.PayerName</td>
+                        @if (!Compact) { <td class="text-body-secondary">@e.SplitType · @e.ParticipantCount</td> }
+                        <td class="text-end fw-semibold tf-num">@Ui.Money(e.TotalAmount, Currency)</td>
+                        <td class="text-center">
+                            @if (e.ReceiptCount > 0)
+                            {
+                                <button class="btn btn-sm btn-outline-secondary py-0" title="View receipts"
+                                        @onclick="() => OnReceipts.InvokeAsync(e.Id)" @onclick:stopPropagation="true">
+                                    <i class="bi bi-image"></i> @e.ReceiptCount
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <ul class="list-group list-group-flush d-md-none">
+        @foreach (var e in Items)
+        {
+            <li class="list-group-item d-flex align-items-center gap-2 cursor-pointer" @onclick="() => OnOpen.InvokeAsync(e.Id)">
+                <span class="tf-cat-icon" style="background:@e.CategoryColor"><i class="bi bi-@e.CategoryIcon"></i></span>
+                <div class="flex-grow-1 small">
+                    <div class="fw-semibold">@e.Title</div>
+                    <div class="text-body-secondary">@Ui.ShortDate(e.ExpenseDate) · @e.PayerName · @e.ParticipantCount people</div>
+                </div>
+                <div class="text-end">
+                    <div class="fw-semibold tf-num small">@Ui.Money(e.TotalAmount, Currency)</div>
+                    @if (e.ReceiptCount > 0)
+                    {
+                        <button class="btn btn-link btn-sm p-0" @onclick="() => OnReceipts.InvokeAsync(e.Id)" @onclick:stopPropagation="true">
+                            <i class="bi bi-image"></i> @e.ReceiptCount
+                        </button>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ExpenseListItemDto> Items { get; set; } = [];
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public EventCallback<Guid?> OnOpen { get; set; }
+    [Parameter] public EventCallback<Guid> OnReceipts { get; set; }
+}

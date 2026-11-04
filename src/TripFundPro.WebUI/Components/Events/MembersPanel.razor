@@ -1,0 +1,162 @@
+@inject IMemberService MemberService
+
+<div class="card tf-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Members (@Members.Count(m => m.IsActive) active)</span>
+        @if (IsOrganizer)
+        {
+            <button class="btn btn-primary btn-sm" @onclick="() => Open(null)"><i class="bi bi-person-plus me-1"></i>Add member</button>
+        }
+    </div>
+    <ErrorAlert Message="@error" OnDismiss="() => error = null" />
+    @if (!string.IsNullOrEmpty(info))
+    {
+        <div class="alert alert-info py-2 m-2 small">@info</div>
+    }
+    <ul class="list-group list-group-flush">
+        @foreach (var m in Members)
+        {
+            var net = Balances.FirstOrDefault(b => b.MemberId == m.Id)?.Net ?? 0;
+            <li class="list-group-item d-flex align-items-center gap-2 @(m.IsActive ? "" : "opacity-50")">
+                <span class="tf-avatar">@Ui.Initials(m.DisplayName)</span>
+                <div class="flex-grow-1 small">
+                    <div>
+                        <span class="fw-semibold">@m.DisplayName</span>
+                        @if (m.Role == MemberRole.Organizer) { <span class="badge text-bg-primary ms-1">Organizer</span> }
+                        @if (m.HasAccount) { <i class="bi bi-person-check text-success ms-1" title="Has an account"></i> }
+                        @if (!m.IsActive) { <span class="badge text-bg-light border ms-1">inactive</span> }
+                    </div>
+                    <div class="text-body-secondary">
+                        @(string.Join(" · ", new[] { m.Phone, m.Email }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } contact ? contact : "No contact details")
+                    </div>
+                </div>
+                <span class="small tf-num @Ui.NetClass(net) d-none d-sm-inline">@Ui.NetText(net, Currency)</span>
+                <a class="btn btn-sm btn-outline-secondary" title="Statement PDF" target="_blank"
+                   href="files/events/@EventId/reports/members/@m.Id/statement.pdf"><i class="bi bi-file-earmark-text"></i></a>
+                @if (IsOrganizer)
+                {
+                    <button class="btn btn-sm btn-outline-primary" title="Edit" @onclick="() => Open(m)"><i class="bi bi-pencil"></i></button>
+                }
+            </li>
+        }
+    </ul>
+</div>
+
+<Modal Visible="showForm" Title="@(editing is null ? "Add member" : "Edit member")" OnClose="() => showForm = false">
+    <ChildContent>
+        <ErrorAlert Message="@formError" />
+        <div class="mb-3">
+            <label class="form-label">Name</label>
+            <input class="form-control" @bind="form.DisplayName" maxlength="100" />
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-sm-6">
+                <label class="form-label">Phone</label>
+                <input class="form-control" type="tel" @bind="form.Phone" maxlength="30" />
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label">Email</label>
+                <input class="form-control" type="email" @bind="form.Email" maxlength="256" />
+            </div>
+        </div>
+        <div class="form-text mb-3">If the email belongs to a registered account, that person can sign in and see this event.</div>
+        <div class="row g-2">
+            <div class="col-6">
+                <label class="form-label">Role</label>
+                <select class="form-select" @bind="form.Role">
+                    <option value="@MemberRole.Participant">Participant</option>
+                    <option value="@MemberRole.Organizer">Organizer</option>
+                </select>
+            </div>
+            @if (editing is not null)
+            {
+                <div class="col-6 d-flex align-items-end">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="m-active" @bind="form.IsActive" />
+                        <label class="form-check-label" for="m-active">Active</label>
+                    </div>
+                </div>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        @if (editing is not null)
+        {
+            <button class="btn btn-outline-danger me-auto" disabled="@busy" @onclick="Remove">Remove</button>
+        }
+        <button class="btn btn-outline-secondary" @onclick="() => showForm = false">Cancel</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="Save">Save</button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter] public IReadOnlyList<MemberDto> Members { get; set; } = [];
+    [Parameter] public IReadOnlyList<BalanceDto> Balances { get; set; } = [];
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public bool IsOrganizer { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private MemberDto? editing;
+    private MemberForm form = new();
+    private bool showForm;
+    private bool busy;
+    private string? error;
+    private string? formError;
+    private string? info;
+
+    private void Open(MemberDto? m)
+    {
+        editing = m;
+        formError = null;
+        form = m is null
+            ? new MemberForm()
+            : new MemberForm { DisplayName = m.DisplayName, Phone = m.Phone, Email = m.Email, Role = m.Role, IsActive = m.IsActive };
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        formError = null;
+        try
+        {
+            if (editing is null)
+                await MemberService.AddAsync(EventId, new AddMemberRequest(form.DisplayName, form.Phone, form.Email, form.Role));
+            else
+                await MemberService.UpdateAsync(EventId, editing.Id,
+                    new UpdateMemberRequest(form.DisplayName, form.Phone, form.Email, form.Role, form.IsActive, editing.RowVersion));
+            showForm = false;
+            info = null;
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Remove()
+    {
+        if (editing is null) return;
+        busy = true;
+        try
+        {
+            var outcome = await MemberService.RemoveAsync(EventId, editing.Id);
+            info = outcome == RemoveMemberOutcome.Deactivated
+                ? $"{editing.DisplayName} has transactions, so they were deactivated instead of removed."
+                : null;
+            showForm = false;
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private sealed class MemberForm
+    {
+        public string DisplayName { get; set; } = "";
+        public string? Phone { get; set; }
+        public string? Email { get; set; }
+        public MemberRole Role { get; set; } = MemberRole.Participant;
+        public bool IsActive { get; set; } = true;
+    }
+}

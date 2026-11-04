@@ -1,0 +1,62 @@
+@{
+    var d = Dashboard;
+    var cur = d.Event.Currency;
+    var me = d.Balances.FirstOrDefault(b => b.MemberId == d.Event.MyMemberId);
+    var pct = d.BudgetUsedPercent is { } p ? (int)Math.Min(100, p) : 0;
+}
+
+<div class="row row-cols-2 row-cols-lg-4 g-3">
+    <div class="col">
+        <div class="card tf-kpi h-100"><div class="card-body">
+            <div class="tf-kpi-label">Total spent</div>
+            <div class="tf-kpi-value">@Ui.Money(d.TotalSpent, cur)</div>
+            @if (d.Event.Budget is { } budget)
+            {
+                <div class="tf-bar mt-2"><span style="width:@(pct)%; background:@(d.RemainingBudget < 0 ? "#b42318" : "#1f4e8c")"></span></div>
+                <div class="small text-body-secondary mt-1">
+                    @(d.BudgetUsedPercent?.ToString("0.#"))% of @Ui.Money(budget, cur)
+                </div>
+            }
+            else
+            {
+                <div class="small text-body-secondary mt-1">@d.ExpenseCount expenses · no budget set</div>
+            }
+        </div></div>
+    </div>
+    <div class="col">
+        <div class="card tf-kpi h-100"><div class="card-body">
+            <div class="tf-kpi-label">Advances collected</div>
+            <div class="tf-kpi-value">@Ui.Money(d.TotalCollected, cur)</div>
+            <div class="small text-body-secondary mt-1">
+                @(d.TotalCollected >= d.TotalSpent ? "Covers all spending so far" : $"{Ui.Money(d.TotalSpent - d.TotalCollected, cur)} paid out of pocket")
+            </div>
+        </div></div>
+    </div>
+    <div class="col">
+        <div class="card tf-kpi h-100"><div class="card-body">
+            <div class="tf-kpi-label">Average per member</div>
+            <div class="tf-kpi-value">@Ui.Money(d.AverageSharePerMember, cur)</div>
+            <div class="small text-body-secondary mt-1">@d.ActiveMemberCount active members</div>
+        </div></div>
+    </div>
+    <div class="col">
+        <div class="card tf-kpi h-100"><div class="card-body">
+            <div class="tf-kpi-label">Your balance</div>
+            @if (me is null)
+            {
+                <div class="tf-kpi-value text-body-secondary">—</div>
+            }
+            else
+            {
+                <div class="tf-kpi-value @Ui.NetClass(me.Net)">@(me.Net > 0 ? "+" : "")@Ui.Amount(me.Net)</div>
+                <div class="small text-body-secondary mt-1">
+                    @(me.Net > 0 ? "You get money back" : me.Net < 0 ? "You owe the group" : "You are settled")
+                </div>
+            }
+        </div></div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EventDashboardDto Dashboard { get; set; } = default!;
+}

@@ -1,0 +1,37 @@
+﻿@page "/"
+@rendermode InteractiveServer
+
+<PageTitle>TripFund Pro</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <EventList />
+    </Authorized>
+    <NotAuthorized>
+        <div class="py-4 py-md-5">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-7">
+                    <h1 class="display-6 fw-bold mb-3">Trip money, sorted.</h1>
+                    <p class="lead text-body-secondary">
+                        Collect advances, log shared expenses with receipts, split them fairly and let TripFund Pro work out
+                        who pays whom with the fewest transfers. No more spreadsheets.
+                    </p>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a class="btn btn-primary btn-lg" href="Account/Register">Get started</a>
+                        <a class="btn btn-outline-secondary btn-lg" href="Account/Login">Sign in</a>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <ul class="list-group list-group-flush shadow-sm rounded-3">
+                        <li class="list-group-item"><i class="bi bi-people me-2 text-primary"></i>Members, guests and organizers</li>
+                        <li class="list-group-item"><i class="bi bi-cash-coin me-2 text-primary"></i>Advances held by a treasurer</li>
+                        <li class="list-group-item"><i class="bi bi-pie-chart me-2 text-primary"></i>Equal, selective, exact, % and weighted splits</li>
+                        <li class="list-group-item"><i class="bi bi-receipt me-2 text-primary"></i>Bill and slip uploads</li>
+                        <li class="list-group-item"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Minimal settlement plan</li>
+                        <li class="list-group-item"><i class="bi bi-file-earmark-pdf me-2 text-primary"></i>PDF and Excel reports</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
