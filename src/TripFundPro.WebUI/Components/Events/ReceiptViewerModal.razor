@@ -1,0 +1,58 @@
+@* Receipt viewer: images inline, PDFs in an embedded frame, with prev/next for multiple receipts. *@
+<Modal Visible="Receipts is { Count: > 0 }" Title="@Title" Size="lg" OnClose="OnClose">
+    <ChildContent>
+        @if (Current is { } r)
+        {
+            <div class="text-center">
+                @if (r.IsImage)
+                {
+                    <img class="tf-receipt-img rounded border" src="@Url(r)" alt="@r.FileName" />
+                }
+                else
+                {
+                    <iframe class="tf-receipt-frame rounded" src="@Url(r)" title="@r.FileName"></iframe>
+                }
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2 small text-body-secondary">
+                <span>@r.FileName · @Ui.FileSize(r.SizeBytes) · uploaded @r.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                <a class="btn btn-sm btn-outline-secondary" href="@(Url(r))?download=true"><i class="bi bi-download me-1"></i>Download</a>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (Receipts is { Count: > 1 })
+        {
+            <button class="btn btn-outline-secondary me-auto" disabled="@(index == 0)" @onclick="() => index--"><i class="bi bi-chevron-left"></i> Previous</button>
+            <span class="small text-body-secondary">@(index + 1) of @Receipts.Count</span>
+            <button class="btn btn-outline-secondary" disabled="@(index >= Receipts.Count - 1)" @onclick="() => index++">Next <i class="bi bi-chevron-right"></i></button>
+        }
+        else
+        {
+            <button class="btn btn-secondary" @onclick="OnClose">Close</button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter] public IReadOnlyList<ReceiptDto>? Receipts { get; set; }
+    [Parameter] public int StartIndex { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private int index;
+    private IReadOnlyList<ReceiptDto>? shown;
+
+    private ReceiptDto? Current => Receipts is { Count: > 0 } list ? list[Math.Clamp(index, 0, list.Count - 1)] : null;
+    private string Title => Current is null ? "Receipt" : $"Receipt — {Current.Target}";
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(shown, Receipts))
+        {
+            shown = Receipts;
+            index = StartIndex;
+        }
+    }
+
+    private string Url(ReceiptDto r) => $"files/events/{EventId}/receipts/{r.Id}";
+}

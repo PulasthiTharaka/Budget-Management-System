@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TripFundPro.Api/TripFundPro.Api.csproj" />
+    <Project Path="src/TripFundPro.Application/TripFundPro.Application.csproj" />
+    <Project Path="src/TripFundPro.Domain/TripFundPro.Domain.csproj" />
+    <Project Path="src/TripFundPro.Infrastructure/TripFundPro.Infrastructure.csproj" />
+    <Project Path="src/TripFundPro.WebUI/TripFundPro.WebUI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TripFundPro.UnitTests/TripFundPro.UnitTests.csproj" />
+  </Folder>
+</Solution>

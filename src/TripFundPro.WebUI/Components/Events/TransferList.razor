@@ -1,0 +1,46 @@
+@* The minimal settlement plan ("who pays whom"). *@
+<div class="card tf-card">
+    <div class="card-header d-flex justify-content-between">
+        <span>Who pays whom</span>
+        <span class="small text-body-secondary fw-normal">@Transfers.Count transfer@(Transfers.Count == 1 ? "" : "s")</span>
+    </div>
+    @if (Transfers.Count == 0)
+    {
+        <div class="card-body text-center text-success py-4">
+            <i class="bi bi-check2-circle fs-3"></i>
+            <div>Everyone is settled up.</div>
+        </div>
+    }
+    else
+    {
+        <ul class="list-group list-group-flush">
+            @foreach (var t in Transfers)
+            {
+                var mine = t.FromMemberId == MyMemberId || t.ToMemberId == MyMemberId;
+                <li class="list-group-item d-flex align-items-center gap-2 @(mine ? "bg-primary-subtle" : "")">
+                    <span class="tf-avatar" title="@t.FromName">@Ui.Initials(t.FromName)</span>
+                    <div class="flex-grow-1 small">
+                        <span class="fw-semibold">@t.FromName</span>
+                        <i class="bi bi-arrow-right mx-1 text-body-secondary"></i>
+                        <span class="fw-semibold">@t.ToName</span>
+                    </div>
+                    <span class="fw-semibold tf-num">@Ui.Money(t.Amount, Currency)</span>
+                    @if (CanRecord && OnRecord.HasDelegate)
+                    {
+                        <button class="btn btn-sm btn-outline-success" title="Record this payment" @onclick="() => OnRecord.InvokeAsync(t)">
+                            <i class="bi bi-check2"></i>
+                        </button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TransferDto> Transfers { get; set; } = [];
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public Guid? MyMemberId { get; set; }
+    [Parameter] public bool CanRecord { get; set; }
+    [Parameter] public EventCallback<TransferDto> OnRecord { get; set; }
+}

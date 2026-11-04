@@ -1,0 +1,99 @@
+@inject IExpenseService Expenses
+
+<div class="card tf-card">
+    <div class="card-header">
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md">
+                <input class="form-control form-control-sm" placeholder="Search expenses…" @bind="search" @bind:event="oninput"
+                       @bind:after="FilterChanged" />
+            </div>
+            <div class="col-6 col-md-auto">
+                <select class="form-select form-select-sm" @bind="categoryId" @bind:after="FilterChanged">
+                    <option value="">All categories</option>
+                    @foreach (var c in Categories) { <option value="@c.Id">@c.Name</option> }
+                </select>
+            </div>
+            <div class="col-6 col-md-auto">
+                <select class="form-select form-select-sm" @bind="payerId" @bind:after="FilterChanged">
+                    <option value="">Anyone paid</option>
+                    @foreach (var m in Members) { <option value="@m.Id">@m.DisplayName</option> }
+                </select>
+            </div>
+            @if (CanAdd)
+            {
+                <div class="col-12 col-md-auto">
+                    <button class="btn btn-primary btn-sm w-100" @onclick="OnAdd"><i class="bi bi-plus-lg me-1"></i>Add expense</button>
+                </div>
+            }
+        </div>
+    </div>
+
+    <ErrorAlert Message="@error" />
+
+    @if (result is null)
+    {
+        <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+    }
+    else
+    {
+        <ExpenseRows Items="result.Items" Currency="@Currency" OnOpen="OnOpen" OnReceipts="OnReceipts" />
+        <div class="card-footer d-flex justify-content-between align-items-center small">
+            <span class="text-body-secondary">
+                @result.TotalCount expense@(result.TotalCount == 1 ? "" : "s")
+                @if (result.Items.Count > 0) { <span> · page total <span class="tf-num fw-semibold">@Ui.Money(result.Items.Sum(i => i.TotalAmount), Currency)</span></span> }
+            </span>
+            @if (result.TotalPages > 1)
+            {
+                <div class="btn-group btn-group-sm">
+                    <button class="btn btn-outline-secondary" disabled="@(pageNo <= 1)" @onclick="() => GoTo(pageNo - 1)"><i class="bi bi-chevron-left"></i></button>
+                    <span class="btn btn-outline-secondary disabled">@pageNo / @result.TotalPages</span>
+                    <button class="btn btn-outline-secondary" disabled="@(pageNo >= result.TotalPages)" @onclick="() => GoTo(pageNo + 1)"><i class="bi bi-chevron-right"></i></button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<MemberDto> Members { get; set; } = [];
+    [Parameter] public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
+    [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public EventCallback OnAdd { get; set; }
+    [Parameter] public EventCallback<Guid?> OnOpen { get; set; }
+    [Parameter] public EventCallback<Guid> OnReceipts { get; set; }
+
+    private const int PageSize = 25;
+    private TripFundPro.Application.Common.PagedResult<ExpenseListItemDto>? result;
+    private int pageNo = 1;
+    private string? search;
+    private Guid? categoryId;
+    private Guid? payerId;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    public async Task RefreshAsync()
+    {
+        try
+        {
+            result = await Expenses.ListAsync(EventId, new ExpenseQuery(categoryId, payerId, null, null, null, search, pageNo, PageSize));
+            error = null;
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        StateHasChanged();
+    }
+
+    private Task FilterChanged()
+    {
+        pageNo = 1;
+        return RefreshAsync();
+    }
+
+    private Task GoTo(int p)
+    {
+        pageNo = p;
+        return RefreshAsync();
+    }
+}

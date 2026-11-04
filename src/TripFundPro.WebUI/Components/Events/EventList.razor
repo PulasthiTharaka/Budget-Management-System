@@ -1,0 +1,86 @@
+@inject IEventService Events
+@inject NavigationManager Nav
+
+<div class="d-flex align-items-center justify-content-between mb-3 gap-2">
+    <h1 class="h3 mb-0">My events</h1>
+    <button class="btn btn-primary" @onclick="() => showCreate = true">
+        <i class="bi bi-plus-lg me-1"></i>New event
+    </button>
+</div>
+
+<ErrorAlert Message="@error" />
+
+@if (events is null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+}
+else if (events.Count == 0)
+{
+    <div class="card tf-card text-center py-5">
+        <div class="card-body">
+            <i class="bi bi-suitcase2 display-5 text-primary"></i>
+            <h2 class="h5 mt-3">No events yet</h2>
+            <p class="text-body-secondary">Create your first trip, farewell or get-together and invite your group.</p>
+            <button class="btn btn-primary" @onclick="() => showCreate = true">Create an event</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+        @foreach (var e in events)
+        {
+            var pct = e.Budget is > 0 ? Math.Min(100, (int)(e.TotalSpent / e.Budget.Value * 100)) : (int?)null;
+            <div class="col">
+                <a class="card tf-card tf-event-card h-100 text-decoration-none text-body" href="events/@e.Id">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <h2 class="h6 fw-semibold mb-0">@e.Title</h2>
+                            <span class="badge @Ui.StatusBadge(e.Status)">@e.Status</span>
+                        </div>
+                        <div class="small text-body-secondary mb-3">
+                            <i class="bi bi-calendar3 me-1"></i>@Ui.DateRange(e.StartDate, e.EndDate)
+                            · <i class="bi bi-people ms-1 me-1"></i>@e.MemberCount
+                            @if (e.MyRole == MemberRole.Organizer)
+                            {
+                                <span class="badge text-bg-light border ms-1">Organizer</span>
+                            }
+                        </div>
+                        <div class="d-flex justify-content-between small">
+                            <span class="text-body-secondary">Spent</span>
+                            <span class="fw-semibold tf-num">@Ui.Money(e.TotalSpent, e.Currency)</span>
+                        </div>
+                        @if (pct is not null)
+                        {
+                            <div class="tf-bar my-1"><span style="width:@(pct)%; background:@(pct >= 100 ? "#b42318" : "#1f4e8c")"></span></div>
+                            <div class="d-flex justify-content-between small text-body-secondary">
+                                <span>@pct% of budget</span>
+                                <span class="tf-num">@Ui.Money(e.Budget!.Value, e.Currency)</span>
+                            </div>
+                        }
+                        <div class="d-flex justify-content-between small mt-1">
+                            <span class="text-body-secondary">Advances collected</span>
+                            <span class="tf-num">@Ui.Money(e.TotalCollected, e.Currency)</span>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+}
+
+<EventFormModal Visible="showCreate" OnClose="() => showCreate = false" OnSaved="Created" />
+
+@code {
+    private IReadOnlyList<EventSummaryDto>? events;
+    private bool showCreate;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { events = await Events.GetMyEventsAsync(); }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); events = []; }
+    }
+
+    private void Created(EventDto e) => Nav.NavigateTo($"events/{e.Id}");
+}

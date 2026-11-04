@@ -1,0 +1,224 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAdvanceService Advances
+@inject IReceiptService ReceiptService
+
+<div class="card tf-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Advances &amp; fund collection</span>
+        @if (IsOrganizer && CanEdit)
+        {
+            <button class="btn btn-primary btn-sm" @onclick="() => Open(null)"><i class="bi bi-plus-lg me-1"></i>Record advance</button>
+        }
+    </div>
+    <ErrorAlert Message="@error" OnDismiss="() => error = null" />
+
+    @if (items is null)
+    {
+        <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+    }
+    else if (items.Count == 0)
+    {
+        <div class="card-body text-center text-body-secondary small">
+            No advances yet. Record money members hand over up-front (to the treasurer) so it counts towards their share.
+        </div>
+    }
+    else
+    {
+        <ul class="list-group list-group-flush">
+            @foreach (var a in items)
+            {
+                <li class="list-group-item d-flex align-items-center gap-2 @(IsOrganizer && CanEdit ? "cursor-pointer" : "")"
+                    @onclick="() => { if (IsOrganizer && CanEdit) Open(a); }">
+                    <span class="tf-avatar">@Ui.Initials(a.MemberName)</span>
+                    <div class="flex-grow-1 small">
+                        <div><span class="fw-semibold">@a.MemberName</span>
+                            @if (a.Type == AdvanceType.Refund) { <span class="badge text-bg-warning ms-1">Refund</span> }
+                        </div>
+                        <div class="text-body-secondary">
+                            @Ui.Date(a.Date) · @a.PaymentMethod · @(a.Type == AdvanceType.Refund ? "returned by" : "held by") @a.ReceivedByName
+                            @if (!string.IsNullOrEmpty(a.Reference)) { <span> · Ref @a.Reference</span> }
+                        </div>
+                    </div>
+                    @if (a.Receipts.Count > 0)
+                    {
+                        <button class="btn btn-sm btn-outline-secondary py-0" title="View slip"
+                                @onclick="() => OnReceipts.InvokeAsync(a.Receipts)" @onclick:stopPropagation="true">
+                            <i class="bi bi-image"></i> @a.Receipts.Count
+                        </button>
+                    }
+                    <span class="fw-semibold tf-num @(a.Type == AdvanceType.Refund ? "text-warning-emphasis" : "")">
+                        @(a.Type == AdvanceType.Refund ? "−" : "")@Ui.Money(a.Amount, Currency)
+                    </span>
+                </li>
+            }
+        </ul>
+        <div class="card-footer small d-flex justify-content-between">
+            <span class="text-body-secondary">Net collected</span>
+            <span class="fw-semibold tf-num">@Ui.Money(items.Sum(a => a.Type == AdvanceType.Refund ? -a.Amount : a.Amount), Currency)</span>
+        </div>
+    }
+</div>
+
+<Modal Visible="showForm" Title="@(editing is null ? "Record advance" : "Edit advance")" OnClose="() => showForm = false">
+    <ChildContent>
+        <ErrorAlert Message="@formError" />
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label">Paid by</label>
+                <select class="form-select" @bind="form.MemberId">
+                    @foreach (var m in Members.Where(m => m.IsActive || m.Id == form.MemberId)) { <option value="@m.Id">@m.DisplayName</option> }
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label">Received / held by</label>
+                <select class="form-select" @bind="form.ReceivedByMemberId">
+                    @foreach (var m in Members.Where(m => m.IsActive || m.Id == form.ReceivedByMemberId)) { <option value="@m.Id">@m.DisplayName</option> }
+                </select>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label">Type</label>
+                <select class="form-select" @bind="form.Type">
+                    <option value="@AdvanceType.Contribution">Contribution</option>
+                    <option value="@AdvanceType.Refund">Refund to member</option>
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label">Amount (@Currency)</label>
+                <InputNumber class="form-control tf-num" @bind-Value="form.Amount" step="0.01" min="0" />
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label">Method</label>
+                <select class="form-select" @bind="form.PaymentMethod">
+                    @foreach (var p in Enum.GetValues<PaymentMethod>()) { <option value="@p">@p</option> }
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label">Date</label>
+                <InputDate class="form-control" @bind-Value="form.Date" />
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Reference <span class="text-body-secondary small">(slip / transfer no.)</span></label>
+            <input class="form-control" @bind="form.Reference" maxlength="100" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Notes</label>
+            <input class="form-control" @bind="form.Notes" maxlength="1000" />
+        </div>
+        <label class="form-label">Bank slip / receipt</label>
+        <InputFile class="form-control" accept="image/*,application/pdf" OnChange="e => slip = e.File" />
+    </ChildContent>
+    <Footer>
+        @if (editing is not null)
+        {
+            <button class="btn btn-outline-danger me-auto" disabled="@busy" @onclick="Delete"><i class="bi bi-trash"></i></button>
+        }
+        <button class="btn btn-outline-secondary" @onclick="() => showForm = false">Cancel</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="Save">Save</button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<MemberDto> Members { get; set; } = [];
+    [Parameter] public bool IsOrganizer { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<ReceiptDto>> OnReceipts { get; set; }
+
+    private IReadOnlyList<AdvanceDto>? items;
+    private AdvanceDto? editing;
+    private AdvanceForm form = new();
+    private IBrowserFile? slip;
+    private bool showForm;
+    private bool busy;
+    private string? error;
+    private string? formError;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        try { items = await Advances.ListAsync(EventId); }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); items = []; }
+    }
+
+    private void Open(AdvanceDto? a)
+    {
+        editing = a;
+        slip = null;
+        formError = null;
+        var organizer = Members.FirstOrDefault(m => m.Role == MemberRole.Organizer && m.IsActive);
+        form = a is null
+            ? new AdvanceForm
+            {
+                MemberId = Members.FirstOrDefault(m => m.IsActive)?.Id ?? Guid.Empty,
+                ReceivedByMemberId = organizer?.Id ?? Guid.Empty,
+                Date = DateOnly.FromDateTime(DateTime.Today),
+            }
+            : new AdvanceForm
+            {
+                MemberId = a.MemberId, ReceivedByMemberId = a.ReceivedByMemberId, Type = a.Type, Amount = a.Amount,
+                PaymentMethod = a.PaymentMethod, Date = a.Date, Reference = a.Reference, Notes = a.Notes,
+            };
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        formError = null;
+        try
+        {
+            var request = new SaveAdvanceRequest(form.MemberId, form.Amount ?? 0, form.Date, form.ReceivedByMemberId, form.Type,
+                form.PaymentMethod, form.Reference, form.Notes, null, editing?.RowVersion);
+            var saved = editing is null
+                ? await Advances.CreateAsync(EventId, request)
+                : await Advances.UpdateAsync(EventId, editing.Id, request);
+
+            if (slip is not null)
+            {
+                await using var stream = slip.OpenReadStream(Ui.MaxReceiptBytes);
+                await ReceiptService.UploadAsync(EventId, new UploadReceiptRequest(ReceiptTarget.Advance, saved.Id, slip.Name, slip.ContentType, slip.Size, stream));
+            }
+
+            showForm = false;
+            await Load();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Delete()
+    {
+        if (editing is null) return;
+        busy = true;
+        try
+        {
+            await Advances.DeleteAsync(EventId, editing.Id);
+            showForm = false;
+            await Load();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private sealed class AdvanceForm
+    {
+        public Guid MemberId { get; set; }
+        public Guid ReceivedByMemberId { get; set; }
+        public AdvanceType Type { get; set; } = AdvanceType.Contribution;
+        public decimal? Amount { get; set; }
+        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
+        public DateOnly Date { get; set; }
+        public string? Reference { get; set; }
+        public string? Notes { get; set; }
+    }
+}

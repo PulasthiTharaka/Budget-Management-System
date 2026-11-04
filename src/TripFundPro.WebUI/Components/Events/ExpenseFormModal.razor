@@ -1,0 +1,370 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using TripFundPro.Domain.Services
+@inject IExpenseService Expenses
+@inject IReceiptService ReceiptService
+
+<Modal Visible="Visible" Title="@(ExpenseId is null ? "Add expense" : ReadOnly ? "Expense" : "Edit expense")" Size="lg" OnClose="OnClose">
+    <ChildContent>
+        <ErrorAlert Message="@error" />
+        @if (loading)
+        {
+            <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+        }
+        else
+        {
+            RecalculatePreview();
+            <fieldset disabled="@(ReadOnly || !CanEditThis)">
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-md-7">
+                        <label class="form-label">What was it for?</label>
+                        <input class="form-control" @bind="form.Title" placeholder="e.g. Fuel – Galle to Matara" maxlength="150" />
+                    </div>
+                    <div class="col-7 col-md-3">
+                        <label class="form-label">Amount (@Currency)</label>
+                        <InputNumber class="form-control tf-num" @bind-Value="form.TotalAmount" step="0.01" min="0" />
+                    </div>
+                    <div class="col-5 col-md-2">
+                        <label class="form-label">Date</label>
+                        <InputDate class="form-control" @bind-Value="form.ExpenseDate" />
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label">Category</label>
+                        <select class="form-select" @bind="form.CategoryId">
+                            @foreach (var c in Categories) { <option value="@c.Id">@c.Name</option> }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Paid by</label>
+                        <select class="form-select" @bind="form.PayerMemberId" disabled="@(!IsOrganizer)">
+                            @foreach (var m in Members.Where(m => m.IsActive || m.Id == form.PayerMemberId))
+                            {
+                                <option value="@m.Id">@m.DisplayName</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @* ── Split editor ─────────────────────────────────────────────────────── *@
+                <label class="form-label d-block">Split</label>
+                <div class="btn-group w-100 mb-2 flex-wrap" role="group" aria-label="Split type">
+                    @foreach (var t in Enum.GetValues<SplitType>())
+                    {
+                        <input type="radio" class="btn-check" name="splitType" id="split-@t" checked="@(form.SplitType == t)"
+                               @onchange="() => form.SplitType = t" />
+                        <label class="btn btn-outline-primary btn-sm" for="split-@t">@SplitLabel(t)</label>
+                    }
+                </div>
+                <div class="small text-body-secondary mb-2">@SplitHelp(form.SplitType)</div>
+
+                <div class="d-flex gap-2 mb-1 small">
+                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => SetAll(true)">Select all</button>
+                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => SetAll(false)">Clear</button>
+                    <span class="ms-auto text-body-secondary">@form.Rows.Count(r => r.Included) of @form.Rows.Count selected</span>
+                </div>
+                <ul class="list-group mb-2">
+                    @foreach (var row in form.Rows)
+                    {
+                        var share = preview?.FirstOrDefault(p => p.MemberId == row.MemberId)?.ShareAmount;
+                        <li class="list-group-item d-flex align-items-center gap-2 tf-split-row @(row.Included ? "" : "opacity-50")">
+                            <input class="form-check-input mt-0" type="checkbox" id="m-@row.MemberId" @bind="row.Included" />
+                            <label class="flex-grow-1 small mb-0" for="m-@row.MemberId">@row.Name</label>
+                            @if (row.Included)
+                            {
+                                @switch (form.SplitType)
+                                {
+                                    case SplitType.Exact:
+                                        <InputNumber class="form-control form-control-sm tf-num" @bind-Value="row.Amount" step="0.01" placeholder="0.00" />
+                                        break;
+                                    case SplitType.Percentage:
+                                        <div class="input-group input-group-sm" style="max-width:8.5rem">
+                                            <InputNumber class="form-control tf-num" @bind-Value="row.Percentage" step="0.01" />
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                        break;
+                                    case SplitType.Shares:
+                                        <div class="input-group input-group-sm" style="max-width:8.5rem">
+                                            <InputNumber class="form-control tf-num" @bind-Value="row.Units" step="0.5" />
+                                            <span class="input-group-text">×</span>
+                                        </div>
+                                        break;
+                                }
+                                <span class="small tf-num text-end" style="min-width:6.5rem">@(share is { } s ? Ui.Amount(s) : "—")</span>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (previewError is not null && form.TotalAmount is > 0)
+                {
+                    <div class="small text-warning-emphasis mb-2"><i class="bi bi-info-circle me-1"></i>@previewError</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label">Notes</label>
+                    <textarea class="form-control" rows="2" @bind="form.Notes" maxlength="2000"></textarea>
+                </div>
+            </fieldset>
+
+            @* ── Receipts ──────────────────────────────────────────────────────────── *@
+            <label class="form-label">Receipts &amp; bills</label>
+            @if (existingReceipts.Count > 0)
+            {
+                <ul class="list-group mb-2">
+                    @for (int i = 0; i < existingReceipts.Count; i++)
+                    {
+                        var idx = i;
+                        var r = existingReceipts[i];
+                        <li class="list-group-item d-flex align-items-center gap-2 small">
+                            <i class="bi @(r.IsPdf ? "bi-file-earmark-pdf text-danger" : "bi-file-earmark-image text-primary")"></i>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-start flex-grow-1"
+                                    @onclick="() => OnViewReceipt.InvokeAsync((existingReceipts, idx))">@r.FileName</button>
+                            <span class="text-body-secondary">@Ui.FileSize(r.SizeBytes)</span>
+                            @if (!ReadOnly && CanEditThis)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0" title="Remove" @onclick="() => RemoveReceipt(r)"><i class="bi bi-x"></i></button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (!ReadOnly && CanEditThis)
+            {
+                <InputFile class="form-control" multiple accept="image/*,application/pdf" OnChange="FilesSelected" />
+                <div class="form-text">JPEG, PNG, WEBP, HEIC or PDF up to 10 MB each. Files upload when you save.</div>
+                @foreach (var f in pendingFiles)
+                {
+                    <span class="badge text-bg-light border me-1 mt-1">@f.Name (@Ui.FileSize(f.Size))</span>
+                }
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (ExpenseId is not null && !ReadOnly && CanEditThis)
+        {
+            @if (confirmDelete)
+            {
+                <button class="btn btn-danger me-auto" disabled="@busy" @onclick="Delete">Confirm delete</button>
+            }
+            else
+            {
+                <button class="btn btn-outline-danger me-auto" @onclick="() => confirmDelete = true"><i class="bi bi-trash"></i></button>
+            }
+        }
+        <button class="btn btn-outline-secondary" @onclick="OnClose">@(ReadOnly ? "Close" : "Cancel")</button>
+        @if (!ReadOnly && CanEditThis)
+        {
+            <button class="btn btn-primary" disabled="@busy" @onclick="Save">
+                @if (busy) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                Save expense
+            </button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public Guid? ExpenseId { get; set; }
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<MemberDto> Members { get; set; } = [];
+    [Parameter] public IReadOnlyList<CategoryDto> Categories { get; set; } = [];
+    [Parameter] public Guid? MyMemberId { get; set; }
+    [Parameter] public bool IsOrganizer { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+    [Parameter] public EventCallback<(IReadOnlyList<ReceiptDto> Receipts, int Index)> OnViewReceipt { get; set; }
+
+    private ExpenseForm form = new();
+    private ExpenseDto? existing;
+    private List<ReceiptDto> existingReceipts = [];
+    private List<IBrowserFile> pendingFiles = [];
+    private bool wasVisible;
+    private bool loading;
+    private bool busy;
+    private bool confirmDelete;
+    private string? error;
+
+    /// <summary>Participants may only edit expenses they paid; organizers can edit everything.</summary>
+    private bool CanEditThis => IsOrganizer || existing is null || existing.PayerMemberId == MyMemberId;
+
+    private IReadOnlyList<SplitResult>? preview;
+    private string? previewError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Visible && !wasVisible) await InitAsync();
+        wasVisible = Visible;
+    }
+
+    private async Task InitAsync()
+    {
+        error = null;
+        confirmDelete = false;
+        pendingFiles = [];
+        existing = null;
+        existingReceipts = [];
+
+        if (ExpenseId is { } id)
+        {
+            loading = true;
+            try
+            {
+                existing = await Expenses.GetAsync(EventId, id);
+                existingReceipts = existing.Receipts.ToList();
+                var included = existing.Splits.ToDictionary(s => s.MemberId);
+                form = new ExpenseForm
+                {
+                    Title = existing.Title,
+                    TotalAmount = existing.TotalAmount,
+                    ExpenseDate = existing.ExpenseDate,
+                    CategoryId = existing.CategoryId,
+                    PayerMemberId = existing.PayerMemberId,
+                    SplitType = existing.SplitType,
+                    Notes = existing.Notes,
+                    Rows = Members.Where(m => m.IsActive || included.ContainsKey(m.Id))
+                        .Select(m => included.TryGetValue(m.Id, out var s)
+                            ? new SplitRow(m.Id, m.DisplayName) { Included = true, Amount = s.ShareAmount, Percentage = s.Percentage, Units = s.Units ?? 1 }
+                            : new SplitRow(m.Id, m.DisplayName))
+                        .ToList(),
+                };
+            }
+            catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+            finally { loading = false; }
+        }
+        else
+        {
+            form = new ExpenseForm
+            {
+                ExpenseDate = DateOnly.FromDateTime(DateTime.Today),
+                CategoryId = Categories.FirstOrDefault()?.Id ?? Guid.Empty,
+                PayerMemberId = MyMemberId ?? Members.FirstOrDefault()?.Id ?? Guid.Empty,
+                Rows = Members.Where(m => m.IsActive).Select(m => new SplitRow(m.Id, m.DisplayName) { Included = true }).ToList(),
+            };
+        }
+    }
+
+    // Live preview using the same domain calculator the server uses, so what you see is what gets saved.
+    // Called from the markup on every render.
+    private void RecalculatePreview()
+    {
+        preview = null;
+        previewError = null;
+        if (form.TotalAmount is not > 0) return;
+        try
+        {
+            preview = SplitCalculator.Calculate(form.TotalAmount.Value, form.SplitType, BuildInputs());
+        }
+        catch (TripFundPro.Domain.Common.DomainException ex) { previewError = ex.Message; }
+    }
+
+    private List<SplitInput> BuildInputs() => form.Rows.Where(r => r.Included)
+        .Select(r => new SplitInput(r.MemberId, r.Amount, r.Percentage, r.Units)).ToList();
+
+    private void SetAll(bool included)
+    {
+        foreach (var r in form.Rows) r.Included = included;
+    }
+
+    private void FilesSelected(InputFileChangeEventArgs e)
+    {
+        error = null;
+        foreach (var f in e.GetMultipleFiles(10))
+        {
+            if (f.Size > Ui.MaxReceiptBytes) { error = $"{f.Name} is larger than 10 MB."; continue; }
+            if (!Ui.AcceptedReceiptTypes.Contains(f.ContentType)) { error = $"{f.Name} is not an image or PDF."; continue; }
+            pendingFiles.Add(f);
+        }
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var request = new SaveExpenseRequest(
+                form.Title, form.PayerMemberId, form.CategoryId, form.TotalAmount ?? 0, form.ExpenseDate, form.SplitType,
+                form.Rows.Where(r => r.Included).Select(r => new SplitRequest(r.MemberId, r.Amount, r.Percentage, r.Units)).ToList(),
+                form.Notes, null, existing?.RowVersion);
+
+            var saved = existing is null
+                ? await Expenses.CreateAsync(EventId, request)
+                : await Expenses.UpdateAsync(EventId, existing.Id, request);
+
+            foreach (var f in pendingFiles)
+            {
+                await using var stream = f.OpenReadStream(Ui.MaxReceiptBytes);
+                await ReceiptService.UploadAsync(EventId, new UploadReceiptRequest(ReceiptTarget.Expense, saved.Id, f.Name, f.ContentType, f.Size, stream));
+            }
+
+            await OnSaved.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Delete()
+    {
+        if (existing is null) return;
+        busy = true;
+        try
+        {
+            await Expenses.DeleteAsync(EventId, existing.Id);
+            await OnSaved.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task RemoveReceipt(ReceiptDto r)
+    {
+        try
+        {
+            await ReceiptService.DeleteAsync(EventId, r.Id);
+            existingReceipts.Remove(r);
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+    }
+
+    private static string SplitLabel(SplitType t) => t switch
+    {
+        SplitType.Equal => "Equally",
+        SplitType.Exact => "Exact amounts",
+        SplitType.Percentage => "Percentages",
+        _ => "Shares",
+    };
+
+    private static string SplitHelp(SplitType t) => t switch
+    {
+        SplitType.Equal => "Divide equally between the ticked people (untick anyone who didn't take part).",
+        SplitType.Exact => "Enter how much each person owes. The amounts must add up to the total.",
+        SplitType.Percentage => "Enter a percentage per person. They must add up to 100%.",
+        _ => "Give each person a weight, e.g. 2 for a couple, 0.5 for a child.",
+    };
+
+    private sealed class ExpenseForm
+    {
+        public string Title { get; set; } = "";
+        public decimal? TotalAmount { get; set; }
+        public DateOnly ExpenseDate { get; set; }
+        public Guid CategoryId { get; set; }
+        public Guid PayerMemberId { get; set; }
+        public SplitType SplitType { get; set; } = SplitType.Equal;
+        public string? Notes { get; set; }
+        public List<SplitRow> Rows { get; set; } = [];
+    }
+
+    private sealed class SplitRow(Guid memberId, string name)
+    {
+        public Guid MemberId { get; } = memberId;
+        public string Name { get; } = name;
+        public bool Included { get; set; }
+        public decimal? Amount { get; set; }
+        public decimal? Percentage { get; set; }
+        public decimal? Units { get; set; } = 1;
+    }
+}

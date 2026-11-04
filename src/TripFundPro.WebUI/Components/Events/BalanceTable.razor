@@ -1,0 +1,68 @@
+@* Balance breakdown: what each member put in vs. what they consumed, and the resulting net. *@
+<div class="card tf-card h-100">
+    <div class="card-header d-flex justify-content-between">
+        <span>Balance breakdown</span>
+        <span class="small text-body-secondary fw-normal">+ gets back · − owes</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th class="text-end d-none d-md-table-cell" title="Advances paid into the fund">Advances</th>
+                    <th class="text-end d-none d-md-table-cell" title="Expenses paid for the group">Paid out</th>
+                    <th class="text-end d-none d-sm-table-cell" title="Share of expenses">Share</th>
+                    <th class="text-end d-none d-lg-table-cell" title="Advance money this member is holding">Holding</th>
+                    <th class="text-end d-none d-lg-table-cell" title="Settlements paid minus received">Settled</th>
+                    <th class="text-end">Net</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Balances)
+                {
+                    <tr class="@(b.MemberId == MyMemberId ? "table-primary" : "")">
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="tf-avatar">@Ui.Initials(b.DisplayName)</span>
+                                <span>
+                                    @b.DisplayName
+                                    @if (!b.IsActive) { <span class="badge text-bg-light border ms-1">inactive</span> }
+                                </span>
+                            </div>
+                        </td>
+                        <td class="text-end tf-num d-none d-md-table-cell">@Ui.Amount(b.AdvancesPaid)</td>
+                        <td class="text-end tf-num d-none d-md-table-cell">@Ui.Amount(b.ExpensesPaid)</td>
+                        <td class="text-end tf-num d-none d-sm-table-cell">@Ui.Amount(b.ExpenseShare)</td>
+                        <td class="text-end tf-num d-none d-lg-table-cell">@Ui.Amount(b.FundsHeld)</td>
+                        <td class="text-end tf-num d-none d-lg-table-cell">@Ui.Amount(b.SettlementsPaid - b.SettlementsReceived)</td>
+                        <td class="text-end tf-num fw-semibold @Ui.NetClass(b.Net)">@(b.Net > 0 ? "+" : "")@Ui.Amount(b.Net)</td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-link p-0" title="Statement PDF" target="_blank"
+                               href="files/events/@EventId/reports/members/@b.MemberId/statement.pdf"><i class="bi bi-file-earmark-text"></i></a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot class="table-light fw-semibold">
+                <tr>
+                    <td>Total (@Currency)</td>
+                    <td class="text-end tf-num d-none d-md-table-cell">@Ui.Amount(Balances.Sum(b => b.AdvancesPaid))</td>
+                    <td class="text-end tf-num d-none d-md-table-cell">@Ui.Amount(Balances.Sum(b => b.ExpensesPaid))</td>
+                    <td class="text-end tf-num d-none d-sm-table-cell">@Ui.Amount(Balances.Sum(b => b.ExpenseShare))</td>
+                    <td class="text-end tf-num d-none d-lg-table-cell">@Ui.Amount(Balances.Sum(b => b.FundsHeld))</td>
+                    <td class="text-end tf-num d-none d-lg-table-cell"></td>
+                    <td class="text-end tf-num">0.00</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<BalanceDto> Balances { get; set; } = [];
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter] public Guid? MyMemberId { get; set; }
+}
