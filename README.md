@@ -1,5 +1,6 @@
 # TripFund Pro
 
+[![Tests](https://github.com/PulasthiTharaka/Budget-Management-System/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PulasthiTharaka/Budget-Management-System/actions/workflows/tests.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat&logo=dotnet&logoColor=white)
 ![Blazor](https://img.shields.io/badge/Blazor-512BD4?style=flat&logo=blazor&logoColor=white)
 ![EF Core 10](https://img.shields.io/badge/EF%20Core-10-512BD4?style=flat)
@@ -25,9 +26,9 @@ responsive Blazor web app, and a REST API ready for an offline-first Flutter cli
 
 ## Sample report
 
-The event summary as exported to PDF, using sample data:
+The first page of the event summary as exported to PDF, using sample data:
 
-<img src="docs/screenshots/report-summary.png" width="620" alt="Event financial summary with spending by category, member balances and suggested settlements">
+<img src="docs/screenshots/report-summary.png" width="620" alt="Event financial summary with key figures, spending by category, spending over time, category budgets and member contributions">
 
 ## Projects
 
