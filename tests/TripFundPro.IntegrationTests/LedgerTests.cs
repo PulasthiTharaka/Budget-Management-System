@@ -95,7 +95,7 @@ public sealed class LedgerTests(ApiFixture api)
 
         var foreignWithoutRate = await trip.Organizer.Client.PostRawAsync($"{trip.Url}/expenses", new SaveExpenseRequest(
             "Taxi", trip.OrganizerMember.Id, food, 10m, new DateOnly(2026, 11, 2), SplitType.Equal, [], CurrencyCode: "EUR"));
-        await foreignWithoutRate.ExpectAsync(HttpStatusCode.BadRequest);
+        await foreignWithoutRate.ExpectAsync(HttpStatusCode.UnprocessableEntity);
 
         var percentagesOff = await trip.Organizer.Client.PostRawAsync($"{trip.Url}/expenses", new SaveExpenseRequest(
             "Boat", trip.OrganizerMember.Id, food, 100m, new DateOnly(2026, 11, 2), SplitType.Percentage,
