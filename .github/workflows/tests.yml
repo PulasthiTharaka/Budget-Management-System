@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build TripFundPro.slnx --configuration Release
+
+      - name: Unit tests
+        run: dotnet test tests/TripFundPro.UnitTests --configuration Release --no-build
+
+      # Testcontainers starts SQL Server in Docker, which the runner already has.
+      - name: Integration tests
+        run: |
+          set -o pipefail
+          dotnet test tests/TripFundPro.IntegrationTests --configuration Release --no-build | tee integration.log
+          # These tests skip themselves when Docker is missing. In CI that must count as a failure.
+          grep -Eq 'Skipped: +0,' integration.log
