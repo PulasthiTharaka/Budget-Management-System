@@ -1,14 +1,15 @@
 # Local SQL Server for development (alternative to a local SQL Server / Express install).
+#   cp .env.example .env     (then set a password)
 #   docker compose up -d
 # Then use this connection string (e.g. via user-secrets or ConnectionStrings__TripFundDb):
-#   Server=localhost,1433;Database=TripFundPro;User Id=sa;Password=TripFund_Dev_Passw0rd!;TrustServerCertificate=True
+#   Server=localhost,1433;Database=TripFundPro;User Id=sa;Password=<your password>;TrustServerCertificate=True
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: tripfund-sql
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "TripFund_Dev_Passw0rd!"   # development only
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Copy .env.example to .env and set a password}"
       MSSQL_PID: "Developer"
     ports:
       - "1433:1433"
