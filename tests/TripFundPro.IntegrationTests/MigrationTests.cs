@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using TripFundPro.Infrastructure.Identity;
 using TripFundPro.Infrastructure.Persistence;
 using TripFundPro.IntegrationTests.Infrastructure;
 
@@ -21,7 +24,14 @@ public sealed class MigrationTests(ApiFixture api)
     public async Task V1_data_is_backfilled_when_upgrading_to_v2()
     {
         var cs = api.Sql.NewDatabase("migrate");
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(cs).Options);
+        // Identity reads its schema version from the application services, so mirror the hosts or the model won't match.
+        await using var appServices = new ServiceCollection()
+            .Configure<IdentityOptions>(o => o.Stores.SchemaVersion = IdentityConfiguration.SchemaVersion)
+            .BuildServiceProvider();
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(cs)
+            .UseApplicationServiceProvider(appServices)
+            .Options);
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(V1);
 
