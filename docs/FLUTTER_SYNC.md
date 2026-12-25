@@ -36,17 +36,26 @@ CREATE TABLE expenses (
   payer_member_id TEXT NOT NULL,
   category_id     TEXT NOT NULL,
   title           TEXT NOT NULL,
-  total_amount    TEXT NOT NULL,             -- store money as TEXT/integer cents, never double
+  total_amount    TEXT NOT NULL,             -- base amount in the event currency; store money as TEXT/integer cents, never double
+  currency_code   TEXT NOT NULL,             -- currency paid in (ISO-4217)
+  original_amount TEXT NOT NULL,             -- amount paid, in currency_code
+  exchange_rate   TEXT NOT NULL,             -- event-currency units per 1 currency_code unit (8 decimals), locked on save
   expense_date    TEXT NOT NULL,             -- yyyy-MM-dd
   notes           TEXT,
-  split_type      TEXT NOT NULL,             -- Equal | Exact | Percentage | Shares
+  split_type      TEXT NOT NULL,             -- Equal | Exact | Percentage | Shares | Itemized
   is_deleted      INTEGER NOT NULL DEFAULT 0,
   row_version     INTEGER,                   -- server version; NULL = never synced
   sync_status     TEXT NOT NULL DEFAULT 'synced',  -- synced | pending | conflict
   local_updated_at TEXT NOT NULL
 );
 CREATE TABLE expense_splits (expense_id TEXT, member_id TEXT, share_amount TEXT, percentage TEXT, units TEXT, notes TEXT,
+                             original_share_amount TEXT,   -- share in the expense's own currency
                              PRIMARY KEY (expense_id, member_id));
+-- Itemized bills: items travel inside the expense (items[]) and are replaced wholesale, like splits.
+CREATE TABLE expense_items (id TEXT PRIMARY KEY, expense_id TEXT, name TEXT, amount TEXT, member_ids TEXT /* JSON array */,
+                            sort_order INTEGER);
+-- settlements: status TEXT (Pending | Paid | Confirmed | Disputed), confirmed_at, dispute_reason.
+--   Only Confirmed rows count toward local balances.
 -- events, event_members, advances, settlements, receipts, categories: same pattern.
 
 CREATE TABLE outbox (
@@ -107,7 +116,8 @@ Future<void> pull() async {
     for (final id in page.revokedEventIds) await db.purgeEvent(id);
     for (final row in page.events)   await db.upsertOrDelete('events', row);
     for (final row in page.members)  await db.upsertOrDelete('event_members', row);
-    // ... advances, expenses (replace splits), settlements, receipts, categories
+    // ... advances, expenses (replace splits and items), settlements, receipts, categories,
+    //     categoryBudgets, paymentDetails
     await db.syncState.set('pull_token', page.nextToken);
   });
 }
@@ -119,6 +129,45 @@ Future<void> pull() async {
 * Local row has `sync_status = 'pending'` → **do not overwrite**; the outbox still owns it. The next push will either
   succeed or produce a 409 that goes to conflict resolution.
 * Otherwise upsert and store `row_version`.
+
+Rows added in v2 of the contract:
+
+* `categoryBudgets[]`: `{ id, eventId, categoryId, amount, isDeleted, rowVersion }`, event-scoped like advances.
+* `paymentDetails[]`: where co-members want to be paid. Not event-scoped: exactly one of `userId` (an account's
+  details, shown in every event that user is in) or `eventMemberId` (a member without an account) is set. The caller
+  receives the details of everyone in their active events; when someone new appears (a new event, or a member added to
+  a shared event) their details arrive in full. After `revokedEventIds`, keep showing details only for people who are
+  still in one of your events. QR images are fetched lazily from `GET /api/payment-details/{id}/qr`.
+* `settlements[].status` (`Pending | Paid | Confirmed | Disputed`) replaces `isSettled`. Only `Confirmed` counts in
+  local balances.
+* `expenses[]` carry `currencyCode`, `originalAmount`, `exchangeRate`, `items[]`, and `splits[].originalShareAmount`.
+
+### Batch push (`POST /api/sync/push`)
+
+Instead of one REST call per outbox entry, send up to 200 entries at once, oldest first:
+
+```json
+{ "operations": [
+  { "opId": "41", "type": "expense.create", "eventId": "…", "payload": { "id": "…", "title": "Lunch", … } },
+  { "opId": "42", "type": "settlement.confirm", "eventId": "…", "entityId": "…", "payload": { "rowVersion": 81234 } }
+] }
+```
+
+* `type` is one of `event.create|update|status|delete`, `member.add|update|remove`, `advance.create|update|delete`,
+  `expense.create|update|delete`, `settlement.record|markPaid|confirm|dispute|revoke|delete`, `budget.set|remove`
+  (`entityId` = category id), `paymentDetail.save|delete` (`entityId` = detail id when updating).
+* `payload` is exactly the body of the matching REST endpoint, so the same outbox JSON works for both routes.
+* Each result is `{ opId, status, httpStatus, title?, detail?, data? }`:
+
+| status | Meaning | Client action |
+|---|---|---|
+| `applied` | Done (or already done: creates are idempotent). `data` is the fresh row. | Store its `rowVersion`, delete the outbox entry. |
+| `conflict` | 409, the row changed on the server. | Mark the row `conflict` (section 5). |
+| `rejected` | 400/403/404/422, will never succeed as sent. | Mark rejected and show `detail`. |
+| `failed` | 500. Processing stopped here. | Back off; retry from this entry. |
+| `skipped` | Not attempted after a failure. | Keep in the outbox. |
+
+`completed: false` means a `failed` entry stopped the batch. Receipts and QR images still use their multipart endpoints.
 
 ## 5. Conflict resolution
 

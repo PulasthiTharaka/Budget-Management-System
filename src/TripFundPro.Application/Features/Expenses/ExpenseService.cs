@@ -5,6 +5,7 @@ using TripFundPro.Application.Common;
 using TripFundPro.Application.Features.Receipts;
 using TripFundPro.Domain.Common;
 using TripFundPro.Domain.Entities;
+using TripFundPro.Domain.Enums;
 using TripFundPro.Domain.Services;
 
 namespace TripFundPro.Application.Features.Expenses;
@@ -53,7 +54,7 @@ internal sealed class ExpenseService(
             .Select(e => new ExpenseListItemDto(
                 e.Id, e.Title, e.CategoryId, e.Category!.Name, e.Category.Icon, e.Category.Color,
                 e.PayerMemberId, e.PayerMember!.DisplayName, e.TotalAmount, e.ExpenseDate, e.SplitType,
-                e.Splits.Count, e.Receipts.Count))
+                e.Splits.Count, e.Receipts.Count, e.CurrencyCode, e.OriginalAmount))
             .ToListAsync(ct);
 
         return new PagedResult<ExpenseListItemDto>(items, page, pageSize, total);
@@ -81,7 +82,7 @@ internal sealed class ExpenseService(
         }
 
         var expense = new Expense { Id = request.Id ?? Guid.CreateVersion7(), EventId = eventId, Title = request.Title };
-        await ApplyAsync(db, expense, request, ct);
+        await ApplyAsync(db, expense, ctx.Event.Currency, request, ct);
         db.Expenses.Add(expense);
         await db.SaveChangesAsync(ct);
 
@@ -95,17 +96,17 @@ internal sealed class ExpenseService(
         var ctx = await access.RequireMemberAsync(db, eventId, ct);
         ctx.Event.EnsureAcceptsSpending();
 
-        var expense = await db.Expenses.Include(e => e.Splits)
+        var expense = await db.Expenses.Include(e => e.Splits).Include(e => e.Items)
                           .FirstOrDefaultAsync(e => e.Id == expenseId && e.EventId == eventId, ct)
                       ?? throw new NotFoundException("Expense", expenseId);
         Concurrency.EnsureVersion(expense, request.RowVersion);
         EnsureCanActAsPayer(ctx, expense.PayerMemberId);
         EnsureCanActAsPayer(ctx, request.PayerMemberId);
 
-        // ApplySplits clears the collection, so EF deletes the old rows as orphans and inserts the new ones.
+        // ApplySplits clears the split and item collections, so EF deletes the old rows as orphans and inserts new ones.
         // Touching UpdatedAt guarantees the expense row itself changes, which bumps its rowversion so sync
         // clients pick up split-only edits.
-        await ApplyAsync(db, expense, request, ct);
+        await ApplyAsync(db, expense, ctx.Event.Currency, request, ct);
         expense.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -131,7 +132,7 @@ internal sealed class ExpenseService(
             throw new ForbiddenException("Participants can only record and edit expenses they paid themselves.");
     }
 
-    private static async Task ApplyAsync(IAppDbContext db, Expense expense, SaveExpenseRequest r, CancellationToken ct)
+    private static async Task ApplyAsync(IAppDbContext db, Expense expense, string baseCurrency, SaveExpenseRequest r, CancellationToken ct)
     {
         var members = await db.EventMembers.AsNoTracking()
             .Where(m => m.EventId == expense.EventId)
@@ -146,22 +147,29 @@ internal sealed class ExpenseService(
         if (!await db.ExpenseCategories.AnyAsync(c => c.Id == r.CategoryId, ct))
             throw new DomainException("Unknown expense category.");
 
-        var splits = r.Splits.Count > 0
+        var items = r.SplitType == SplitType.Itemized
+            ? (r.Items ?? []).Select(i => new ItemInput(i.Name, i.Amount, i.MemberIds)).ToList()
+            : null;
+
+        var splits = r.Splits.Count > 0 || r.SplitType == SplitType.Itemized
             ? r.Splits
             : activeIds.Select(id => new SplitRequest(id)).ToList();
 
         // Inactive members may stay on an expense they were already part of, but cannot be newly added.
-        var invalid = splits.Where(s => !activeIds.Contains(s.MemberId) && !currentSplitIds.Contains(s.MemberId)).ToList();
-        if (invalid.Count > 0) throw new DomainException("Some selected participants are not active members of this event.");
+        var participantIds = splits.Select(s => s.MemberId)
+            .Concat(items?.SelectMany(i => i.MemberIds) ?? []);
+        if (participantIds.Any(id => !activeIds.Contains(id) && !currentSplitIds.Contains(id)))
+            throw new DomainException("Some selected participants are not active members of this event.");
 
         expense.Title = r.Title.Trim();
         expense.PayerMemberId = r.PayerMemberId;
         expense.CategoryId = r.CategoryId;
-        expense.TotalAmount = r.TotalAmount;
+        expense.SetAmount(baseCurrency, r.TotalAmount, r.CurrencyCode, r.ExchangeRate);
         expense.ExpenseDate = r.ExpenseDate;
         expense.Notes = r.Notes?.Trim();
         expense.ApplySplits(r.SplitType,
-            splits.Select(s => new SplitInput(s.MemberId, s.Amount, s.Percentage, s.Units, s.Notes)).ToList());
+            splits.Select(s => new SplitInput(s.MemberId, s.Amount, s.Percentage, s.Units, s.Notes)).ToList(),
+            items);
     }
 
     private static async Task<ExpenseDto?> LoadDtoAsync(IAppDbContext db, Guid eventId, Guid expenseId, CancellationToken ct)
@@ -169,6 +177,7 @@ internal sealed class ExpenseService(
         var e = await db.Expenses.AsNoTracking()
             .Include(x => x.Category)
             .Include(x => x.Splits)
+            .Include(x => x.Items)
             .Include(x => x.Receipts)
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == expenseId && x.EventId == eventId, ct);
@@ -183,8 +192,11 @@ internal sealed class ExpenseService(
             e.Id, e.EventId, e.Title, e.CategoryId, e.Category!.Name, e.Category.Icon,
             e.PayerMemberId, Name(e.PayerMemberId), e.TotalAmount, e.ExpenseDate, e.Notes, e.SplitType,
             e.Splits.OrderBy(s => Name(s.MemberId))
-                .Select(s => new ExpenseSplitDto(s.MemberId, Name(s.MemberId), s.ShareAmount, s.Percentage, s.Units, s.Notes))
+                .Select(s => new ExpenseSplitDto(s.MemberId, Name(s.MemberId), s.ShareAmount, s.Percentage, s.Units, s.Notes,
+                    s.OriginalShareAmount))
                 .ToList(),
-            e.Receipts.ToDtos(), e.CreatedAt, e.CreatedBy, e.RowVersion);
+            e.Receipts.ToDtos(), e.CreatedAt, e.CreatedBy, e.RowVersion,
+            e.CurrencyCode, e.OriginalAmount, e.ExchangeRate,
+            e.Items.OrderBy(i => i.SortOrder).Select(i => new ExpenseItemDto(i.Id, i.Name, i.Amount, i.MemberIds)).ToList());
     }
 }

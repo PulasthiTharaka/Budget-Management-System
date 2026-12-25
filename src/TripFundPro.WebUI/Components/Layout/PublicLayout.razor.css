@@ -1,0 +1,10 @@
+.tf-public { min-height: 100vh; display: flex; flex-direction: column; }
+.tf-public-bar {
+    position: sticky; top: 0; z-index: 1020; display: flex; align-items: center;
+    height: var(--tf-topbar-height); padding: 0 var(--tf-space-4);
+    background: color-mix(in srgb, var(--tf-surface) 90%, transparent); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--tf-border);
+}
+.tf-public-brand { font-weight: 700; color: var(--tf-brand); }
+.tf-public-content { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: var(--tf-space-5) var(--tf-space-4); }
+.tf-public-footer { text-align: center; font-size: var(--tf-text-xs); color: var(--tf-text-muted); padding: var(--tf-space-5) var(--tf-space-4); }

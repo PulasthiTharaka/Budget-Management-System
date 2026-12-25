@@ -1,11 +1,11 @@
 @inject IMemberService MemberService
 
-<div class="card tf-card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Members (@Members.Count(m => m.IsActive) active)</span>
+<div class="tf-card">
+    <div class="tf-card-header">
+        <i class="bi bi-people" aria-hidden="true"></i>Members <span class="tf-muted fw-normal small">@Members.Count(m => m.IsActive) active</span>
         @if (IsOrganizer)
         {
-            <button class="btn btn-primary btn-sm" @onclick="() => Open(null)"><i class="bi bi-person-plus me-1"></i>Add member</button>
+            <button class="btn btn-primary btn-sm ms-auto" @onclick="() => Open(null)"><i class="bi bi-person-plus me-1"></i>Add member</button>
         }
     </div>
     <ErrorAlert Message="@error" OnDismiss="() => error = null" />
@@ -13,29 +13,33 @@
     {
         <div class="alert alert-info py-2 m-2 small">@info</div>
     }
-    <ul class="list-group list-group-flush">
+    <ul class="tf-list">
         @foreach (var m in Members)
         {
             var net = Balances.FirstOrDefault(b => b.MemberId == m.Id)?.Net ?? 0;
-            <li class="list-group-item d-flex align-items-center gap-2 @(m.IsActive ? "" : "opacity-50")">
-                <span class="tf-avatar">@Ui.Initials(m.DisplayName)</span>
-                <div class="flex-grow-1 small">
+            <li class="tf-list-item @(m.IsActive ? "" : "opacity-50")">
+                <Avatar Name="@m.DisplayName" />
+                <div class="tf-list-item-main small">
                     <div>
                         <span class="fw-semibold">@m.DisplayName</span>
-                        @if (m.Role == MemberRole.Organizer) { <span class="badge text-bg-primary ms-1">Organizer</span> }
-                        @if (m.HasAccount) { <i class="bi bi-person-check text-success ms-1" title="Has an account"></i> }
-                        @if (!m.IsActive) { <span class="badge text-bg-light border ms-1">inactive</span> }
+                        @if (m.Role == MemberRole.Organizer) { <StatusPill Tone="Tone.Brand" Icon="star" Text="Organizer" Class="ms-1" /> }
+                        @if (m.HasAccount) { <i class="bi bi-person-check tf-positive ms-1" title="Has an account" aria-label="Has an account"></i> }
+                        @if (!m.IsActive) { <StatusPill Text="inactive" Class="ms-1" /> }
                     </div>
-                    <div class="text-body-secondary">
+                    <div class="tf-muted text-truncate">
                         @(string.Join(" · ", new[] { m.Phone, m.Email }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } contact ? contact : "No contact details")
                     </div>
                 </div>
                 <span class="small tf-num @Ui.NetClass(net) d-none d-sm-inline">@Ui.NetText(net, Currency)</span>
-                <a class="btn btn-sm btn-outline-secondary" title="Statement PDF" target="_blank"
+                @if (IsOrganizer && !m.HasAccount)
+                {
+                    <button class="btn btn-sm btn-outline-secondary" title="Payment details" aria-label="Payment details for @m.DisplayName" @onclick="() => paymentFor = m"><i class="bi bi-wallet2"></i></button>
+                }
+                <a class="btn btn-sm btn-outline-secondary" title="Statement PDF" aria-label="Statement PDF for @m.DisplayName" target="_blank"
                    href="files/events/@EventId/reports/members/@m.Id/statement.pdf"><i class="bi bi-file-earmark-text"></i></a>
                 @if (IsOrganizer)
                 {
-                    <button class="btn btn-sm btn-outline-primary" title="Edit" @onclick="() => Open(m)"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-outline-primary" title="Edit" aria-label="Edit @m.DisplayName" @onclick="() => Open(m)"><i class="bi bi-pencil"></i></button>
                 }
             </li>
         }
@@ -89,7 +93,19 @@
     </Footer>
 </Modal>
 
+<Modal Visible="paymentFor is not null" Title="@($"{paymentFor?.DisplayName} · payment details")" OnClose="() => paymentFor = null">
+    <ChildContent>
+        <p class="small tf-muted">@paymentFor?.DisplayName has no account, so you can keep their payout details for them. Members with an account manage their own.</p>
+        @if (paymentFor is not null)
+        {
+            <PaymentDetailsEditor EventId="EventId" MemberId="paymentFor.Id" />
+        }
+    </ChildContent>
+</Modal>
+
 @code {
+    private MemberDto? paymentFor;
+
     [Parameter, EditorRequired] public Guid EventId { get; set; }
     [Parameter] public IReadOnlyList<MemberDto> Members { get; set; } = [];
     [Parameter] public IReadOnlyList<BalanceDto> Balances { get; set; } = [];

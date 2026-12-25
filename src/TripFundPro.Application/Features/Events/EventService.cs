@@ -159,8 +159,13 @@ internal sealed class EventService(
         if (evt.IsLocked) throw new Domain.Common.DomainException("Closed or cancelled events cannot be edited.");
 
         var currency = request.Currency.ToUpperInvariant();
-        if (currency != evt.Currency && await db.Expenses.AnyAsync(e => e.EventId == eventId, ct))
-            throw new Domain.Common.DomainException("Currency cannot be changed after expenses have been recorded.");
+        // Every stored amount (and every locked exchange rate) is in the base currency, so it is fixed once money moves.
+        if (currency != evt.Currency &&
+            (await db.Expenses.AnyAsync(e => e.EventId == eventId, ct) ||
+             await db.Advances.AnyAsync(a => a.EventId == eventId, ct) ||
+             await db.Settlements.AnyAsync(s => s.EventId == eventId, ct) ||
+             await db.CategoryBudgets.AnyAsync(b => b.EventId == eventId, ct)))
+            throw new Domain.Common.DomainException("The event currency cannot be changed after money has been recorded.");
 
         evt.Title = request.Title.Trim();
         evt.Description = request.Description?.Trim();

@@ -21,7 +21,8 @@ TripFundPro.slnx
 │  │   └─ Reports/                QuestPdfReportRenderer, ClosedXmlReportRenderer
 │  ├─ TripFundPro.Api             REST API for Flutter / integrations: Minimal APIs, JWT, OpenAPI + Swagger UI
 │  └─ TripFundPro.WebUI           Blazor Web App (Interactive Server), Bootstrap 5, Identity cookie auth
-└─ tests/TripFundPro.UnitTests    Split, balance, settlement and report-rendering tests
+├─ tests/TripFundPro.UnitTests    Split, balance, settlement and report-rendering tests
+└─ tests/TripFundPro.IntegrationTests  WebApplicationFactory + SQL Server (Testcontainers or TRIPFUND_TEST_SQL)
 ```
 
 Dependency direction: `Domain ← Application ← Infrastructure ← (Api | WebUI)`.
@@ -89,7 +90,10 @@ Net = (AdvancesPaid + ExpensesPaid + SettlementsPaid)        money the member pu
   (`ReceivedByMemberId`, usually the treasurer). Expenses paid out of the pool are recorded with the treasurer as
   payer. So if the treasurer collected 40,000 and spent 30,000, the remaining 10,000 shows up as money they must hand back.
 * Refund-type advances reverse direction (an adjustment or partial refund).
-* Only settlements with `IsSettled = true` count. Pending ones are pledges.
+* Settlements follow `Pending → Paid → Confirmed` (or `Paid → Disputed → Paid`). **Only `Confirmed` ones count.**
+  The recipient confirms receipt; organizers can confirm for members without an account. Pending ones are pledges.
+* Expenses can be paid in a foreign currency. The rate is locked on save and `TotalAmount` holds the converted base
+  amount, which is the only figure the ledger uses. Advances and settlements are always in the event currency.
 * The nets always sum to exactly zero (asserted by the optimizer).
 
 ### Splits (`SplitCalculator`)
@@ -99,10 +103,13 @@ Net = (AdvancesPaid + ExpensesPaid + SettlementsPaid)        money the member pu
 | Equal | none (ticked members) | Weight 1 each. A selective split means ticking only some members. |
 | Shares | `units` > 0 | Weighted (couple = 2, child = 0.5). |
 | Percentage | `percentage` | Must total 100 (±0.0001). |
-| Exact | `amount` | Must total the expense exactly. |
+| Exact | `amount` | Must total the expense exactly (in the expense's own currency). |
+| Itemized | `items[]` (name, amount, memberIds) | Each item is shared equally by its members. Tax, tip, service or a discount (bill total − item subtotal) is spread in proportion to each member's items. |
 
 Weighted splits are allocated in cents with the **largest-remainder method**, so shares always sum to the total
-(100 ÷ 3 → 33.34 / 33.33 / 33.33). The web form uses the same calculator for its live preview.
+(100 ÷ 3 → 33.34 / 33.33 / 33.33). The web form uses the same calculator for its live preview. For a foreign-currency
+expense both totals are allocated (base shares sum to the base total, original shares to the original total); Exact
+and Itemized shares are worked out in the original currency first, then the base total is spread in proportion.
 
 ### Debt simplification (`SettlementOptimizer`)
 
@@ -132,12 +139,23 @@ minimum is NP-hard, and the exact-match pass recovers the most common case where
 
 ## 5. Reports
 
-* `GET …/reports/summary.pdf`: KPIs, category bar chart, member balances, settlement plan, full ledgers.
-* `GET …/reports/summary.xlsx`: one sheet each for Summary, Balances (+ transfers), Expenses, Advances, Settlements and Members, as filterable tables.
+* `GET …/reports/summary.pdf`, the executive summary:
+  * page 1: KPIs (spent, budget used with its traffic light, collected, daily average), a one-line pace verdict,
+    a category donut, the daily/running-total trend against the budget, category budgets and contribution vs
+    consumption per member;
+  * page 2: balances, who pays whom, payment status (confirmed / awaiting / disputed / planned) and foreign-currency
+    totals;
+  * then the expense (original currency and rate shown), advance and payment ledgers.
+* `GET …/reports/summary.xlsx`: Summary (KPIs, pace, category budgets with traffic-light fills and data bars,
+  currencies), Balances (+ transfers, payment status), Daily spend (chart-ready), Expenses, Splits (one row per member
+  per expense), Advances, Settlements and Members. Every sheet is an Excel table with totals and a frozen header.
 * `GET …/reports/members/{id}/statement.pdf`: verdict banner ("You need to pay LKR …"), a line-by-line derivation of
-  the balance, what to do next, an itemised share of every expense with how it was split, and the member's advances,
-  payments and money collected.
+  the balance, what to do next, **how to pay** (the recipients' payment details), payments not yet confirmed, an
+  itemised share of every expense with how it was split, and the member's advances, payments and money collected.
 
-All three come from the same `EventLedger` snapshot as the dashboard, so the numbers always match.
+All three come from the same `EventLedger` snapshot as the dashboard, and the budget and pace figures come from
+`BudgetService.BuildAnalyticsAsync`, the same code as `GET …/analytics`, so the numbers always match. Charts are plain
+SVG built by `Infrastructure/Reports/SvgCharts.cs` (shapes only; labels and legends are laid out by QuestPDF). The pace
+sentence comes from `BudgetNarrative.Pace`, so the web UI can show the same wording.
 QuestPDF runs under its Community licence (free under USD 1M annual revenue). Change `QuestPDF.Settings.License` if
 that does not apply.

@@ -18,7 +18,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseSplit> ExpenseSplits => Set<ExpenseSplit>();
+    public DbSet<ExpenseItem> ExpenseItems => Set<ExpenseItem>();
     public DbSet<Settlement> Settlements => Set<Settlement>();
+    public DbSet<EventCategoryBudget> CategoryBudgets => Set<EventCategoryBudget>();
+    public DbSet<PaymentDetail> PaymentDetails => Set<PaymentDetail>();
+    public DbSet<EventShareLink> ShareLinks => Set<EventShareLink>();
     public DbSet<ReceiptAttachment> Receipts => Set<ReceiptAttachment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

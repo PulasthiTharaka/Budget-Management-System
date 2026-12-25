@@ -13,13 +13,17 @@ public class Event : BaseEntity
     public EventStatus Status { get; set; } = EventStatus.Planning;
     public decimal? Budget { get; set; }
 
-    /// <summary>ISO-4217 code, e.g. LKR, USD. All amounts inside the event are in this currency.</summary>
+    /// <summary>
+    /// The event's <b>base currency</b> (ISO-4217, e.g. LKR). Expenses may be paid in other currencies, but they are
+    /// converted at a locked rate, so balances, budgets, advances and settlements are always in this currency.
+    /// </summary>
     public string Currency { get; set; } = "LKR";
 
     public ICollection<EventMember> Members { get; set; } = [];
     public ICollection<Advance> Advances { get; set; } = [];
     public ICollection<Expense> Expenses { get; set; } = [];
     public ICollection<Settlement> Settlements { get; set; } = [];
+    public ICollection<EventCategoryBudget> CategoryBudgets { get; set; } = [];
 
     /// <summary>Closed/cancelled events are read-only.</summary>
     public bool IsLocked => Status is EventStatus.Closed or EventStatus.Cancelled;

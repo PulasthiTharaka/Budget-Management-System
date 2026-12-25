@@ -1,0 +1,496 @@
+@inject ISettlementService Settlements
+@inject IReceiptService ReceiptService
+
+@* Settle-up tab: who pays whom (with where to pay), payments waiting for me, disputes, and the full history.
+   Flow: the payer records "I've paid" → the recipient (or an organizer) confirms → only then do balances change. *@
+
+<ErrorAlert Message="@error" OnDismiss="() => error = null" />
+
+@if (data is null)
+{
+    <SkeletonPage Kpis="2" />
+}
+else
+{
+    var cur = Currency;
+
+    @* ── My position ─────────────────────────────────────────────────────────────────── *@
+    @if (data.MyNet is { } net)
+    {
+        <div class="tf-pace tf-pace-@(net > 0 ? "positive" : net < 0 ? "warning" : "info") mb-3">
+            <i class="bi @(net == 0 ? "bi-check2-circle" : net > 0 ? "bi-arrow-down-left-circle" : "bi-arrow-up-right-circle")" aria-hidden="true"></i>
+            <div>
+                @if (net > 0) { <span>The group owes you <strong class="tf-num">@Ui.Money(net, cur)</strong>.</span> }
+                else if (net < 0) { <span>You owe <strong class="tf-num">@Ui.Money(-net, cur)</strong>. Pay using the details below, then tap <em>I've paid</em>.</span> }
+                else { <span>You are all square.</span> }
+            </div>
+        </div>
+    }
+
+    @* ── Waiting for me ──────────────────────────────────────────────────────────────── *@
+    @if (data.AwaitingMyConfirmation.Count > 0)
+    {
+        <div class="tf-card mb-3 border-warning-subtle">
+            <div class="tf-card-header"><i class="bi bi-hourglass-split tf-warning" aria-hidden="true"></i>Did you receive these?</div>
+            <ul class="tf-list">
+                @foreach (var s in data.AwaitingMyConfirmation)
+                {
+                    <li class="tf-list-item flex-wrap">
+                        <Avatar Name="@s.FromName" Size="sm" />
+                        <div class="tf-list-item-main">
+                            <div class="tf-list-item-title">@s.FromName paid @(s.ToMemberId == MyMemberId ? "you" : s.ToName)</div>
+                            <div class="tf-list-item-meta">@Details(s)</div>
+                        </div>
+                        <MoneyText Value="s.Amount" Currency="@cur" Class="fw-semibold" />
+                        <div class="d-flex gap-2 w-100 justify-content-end mt-1">
+                            @if (s.Receipts.Count > 0)
+                            {
+                                <button class="btn btn-sm btn-link" @onclick="() => OnReceipts.InvokeAsync(s.Receipts)"><i class="bi bi-paperclip me-1"></i>Proof</button>
+                            }
+                            <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => StartDispute(s)">Not received</button>
+                            <button class="btn btn-sm btn-success" disabled="@busy" @onclick="() => Confirm(s)"><i class="bi bi-check2 me-1"></i>Confirm received</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+
+    <div class="row g-3">
+        @* ── Who pays whom ───────────────────────────────────────────────────────────── *@
+        <div class="col-lg-7">
+            <div class="d-flex align-items-center mb-2">
+                <h2 class="h6 mb-0">Who pays whom</h2>
+                <span class="small tf-muted ms-2">fewest transfers that square everyone</span>
+                @if (CanRecord)
+                {
+                    <button class="btn btn-outline-primary btn-sm ms-auto" @onclick="() => OpenForm(null, false)"><i class="bi bi-plus-lg me-1"></i>Record payment</button>
+                }
+            </div>
+            @if (data.Cards.Count == 0)
+            {
+                <div class="tf-card"><EmptyState Icon="check2-circle" Title="Everyone is settled up"><Text>No payments are needed right now.</Text></EmptyState></div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var c in data.Cards.OrderByDescending(c => c.IPay).ThenByDescending(c => c.IReceive))
+                    {
+                        var inFlight = c.InFlight.Sum(s => s.Amount);
+                        <div class="tf-card @(c.IPay || c.IReceive ? "tf-card-mine" : "")">
+                            <div class="tf-card-body">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <Avatar Name="@c.FromName" />
+                                    <div class="flex-grow-1 min-w-0">
+                                        <div class="fw-semibold">
+                                            @(c.IPay ? "You" : c.FromName) <i class="bi bi-arrow-right mx-1 tf-muted" aria-label="pay"></i> @(c.IReceive ? "you" : c.ToName)
+                                        </div>
+                                        @if (inFlight > 0)
+                                        {
+                                            <div class="small tf-warning"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>@Ui.Money(inFlight, cur) marked paid, waiting for confirmation</div>
+                                        }
+                                    </div>
+                                    <MoneyText Value="c.Amount" Currency="@cur" Class="fs-5 fw-bold" />
+                                </div>
+
+                                @if (c.IPay)
+                                {
+                                    <div class="mt-3">
+                                        <div class="small fw-semibold mb-2">Where to pay @c.ToName</div>
+                                        @if (c.RecipientPaymentDetails.Count == 0)
+                                        {
+                                            <div class="small tf-muted">@c.ToName hasn't added payment details yet. Ask them, or pay in cash.</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="d-flex flex-column gap-2">
+                                                @foreach (var pd in c.RecipientPaymentDetails.OrderByDescending(p => p.IsPreferred))
+                                                {
+                                                    <PaymentDetailView Detail="pd" />
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else if (c.RecipientPaymentDetails.Count > 0)
+                                {
+                                    <details class="mt-2 small">
+                                        <summary class="tf-muted">@c.ToName's payment details (@c.RecipientPaymentDetails.Count)</summary>
+                                        <div class="d-flex flex-column gap-2 mt-2">
+                                            @foreach (var pd in c.RecipientPaymentDetails.OrderByDescending(p => p.IsPreferred))
+                                            {
+                                                <PaymentDetailView Detail="pd" />
+                                            }
+                                        </div>
+                                    </details>
+                                }
+
+                                @if (CanRecord && (c.IPay || c.IReceive || IsOrganizer))
+                                {
+                                    <div class="d-flex justify-content-end gap-2 mt-3">
+                                        @if (c.IReceive)
+                                        {
+                                            <button class="btn btn-success btn-sm" @onclick="() => OpenForm(c, true)"><i class="bi bi-check2 me-1"></i>I've received it</button>
+                                        }
+                                        else if (c.IPay)
+                                        {
+                                            <button class="btn btn-primary btn-sm" @onclick="() => OpenForm(c, true)"><i class="bi bi-send-check me-1"></i>I've paid</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-outline-primary btn-sm" @onclick="() => OpenForm(c, true)">Record this payment</button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (data.Disputed.Count > 0)
+            {
+                <div class="tf-card mt-3">
+                    <div class="tf-card-header"><i class="bi bi-exclamation-octagon tf-negative" aria-hidden="true"></i>Disputed payments</div>
+                    <ul class="tf-list">
+                        @foreach (var s in data.Disputed)
+                        {
+                            <li class="tf-list-item flex-wrap">
+                                <div class="tf-list-item-main">
+                                    <div class="tf-list-item-title">@s.FromName → @s.ToName</div>
+                                    <div class="tf-list-item-meta tf-negative">@(s.DisputeReason ?? "Marked as not received")</div>
+                                </div>
+                                <MoneyText Value="s.Amount" Currency="@cur" Class="fw-semibold" />
+                                @if (CanRecord && s.FromMemberId == MyMemberId)
+                                {
+                                    <button class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => MarkPaidAgain(s)">Mark paid again</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+
+        @* ── Balances & history ──────────────────────────────────────────────────────── *@
+        <div class="col-lg-5 d-flex flex-column gap-3">
+            <BalanceTable Balances="Balances" Currency="@cur" EventId="EventId" MyMemberId="MyMemberId" />
+
+            <div class="tf-card">
+                <div class="tf-card-header"><i class="bi bi-clock-history" aria-hidden="true"></i>Payment history</div>
+                @if (history is null)
+                {
+                    <SkeletonList Rows="3" />
+                }
+                else if (history.Count == 0)
+                {
+                    <EmptyState Icon="journal" Title="No payments recorded yet" Class="py-4" />
+                }
+                else
+                {
+                    <ul class="tf-list">
+                        @foreach (var s in history)
+                        {
+                            <li class="tf-list-item flex-wrap">
+                                <div class="tf-list-item-main">
+                                    <div class="tf-list-item-title small">@s.FromName → @s.ToName</div>
+                                    <div class="tf-list-item-meta">
+                                        <SettlementStatusPill Status="s.Status" />
+                                        <span class="ms-1">@Details(s)</span>
+                                    </div>
+                                </div>
+                                <MoneyText Value="s.Amount" Currency="@cur" ShowCurrency="false" Class="fw-semibold small" />
+                                @if (s.Receipts.Count > 0)
+                                {
+                                    <button class="btn btn-sm btn-link p-0" aria-label="View proof of payment" @onclick="() => OnReceipts.InvokeAsync(s.Receipts)"><i class="bi bi-paperclip"></i></button>
+                                }
+                                @if (CanRecord && IsOrganizer)
+                                {
+                                    @if (s.Status == SettlementStatus.Confirmed)
+                                    {
+                                        <button class="btn btn-sm btn-link text-danger p-0" disabled="@busy" title="Undo confirmation" aria-label="Undo confirmation" @onclick="() => Revoke(s)"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                    }
+                                    else if (confirmDelete == s.Id)
+                                    {
+                                        <button class="btn btn-sm btn-danger py-0" disabled="@busy" @onclick="() => Delete(s)">Delete?</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-link text-danger p-0" aria-label="Delete payment" @onclick="() => confirmDelete = s.Id"><i class="bi bi-trash"></i></button>
+                                    }
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* ── Record / mark paid ─────────────────────────────────────────────────────────────── *@
+<Modal Visible="showForm" Title="@formTitle" OnClose="() => showForm = false">
+    <ChildContent>
+        <ErrorAlert Message="@formError" />
+        @if (!fromCard)
+        {
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label class="form-label" for="s-from">From</label>
+                    <select id="s-from" class="form-select" @bind="form.FromMemberId">
+                        @foreach (var m in Members) { <option value="@m.Id">@m.DisplayName</option> }
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label" for="s-to">To</label>
+                    <select id="s-to" class="form-select" @bind="form.ToMemberId">
+                        @foreach (var m in Members) { <option value="@m.Id">@m.DisplayName</option> }
+                    </select>
+                </div>
+            </div>
+        }
+        else
+        {
+            <p class="mb-3"><strong>@NameOf(form.FromMemberId)</strong> <i class="bi bi-arrow-right mx-1"></i> <strong>@NameOf(form.ToMemberId)</strong></p>
+        }
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label" for="s-amount">Amount (@Currency)</label>
+                <InputNumber id="s-amount" class="form-control tf-num" @bind-Value="form.Amount" step="0.01" min="0" />
+                @if (fromCard && suggested is { } sug && form.Amount is { } a && a < sug)
+                {
+                    <div class="form-text">Part payment: @Ui.Money(sug - a, Currency) will still be owed.</div>
+                }
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="s-date">Date</label>
+                <InputDate id="s-date" class="form-control" @bind-Value="form.Date" />
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label" for="s-method">Method</label>
+                <select id="s-method" class="form-select" @bind="form.Method">
+                    @foreach (var p in Enum.GetValues<PaymentMethod>()) { <option value="@p">@MethodName(p)</option> }
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="s-ref">Reference</label>
+                <input id="s-ref" class="form-control" @bind="form.Reference" maxlength="100" placeholder="Optional" />
+            </div>
+        </div>
+        @if (!fromCard)
+        {
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="s-paid" @bind="form.IsSettled" />
+                <label class="form-check-label" for="s-paid">The money has already been sent</label>
+            </div>
+        }
+        <label class="form-label" for="s-proof">Proof of payment</label>
+        <InputFile id="s-proof" class="form-control" accept="image/*,application/pdf" OnChange="ProofSelected" />
+        <div class="form-text">Optional. A screenshot or slip, image or PDF up to 10 MB.</div>
+        <div class="small tf-muted mt-3">
+            @if (WillConfirmNow) { <span><i class="bi bi-check2-circle me-1"></i>This counts towards balances straight away.</span> }
+            else if (form.IsSettled) { <span><i class="bi bi-hourglass-split me-1"></i>@NameOf(form.ToMemberId) will be asked to confirm they received it. Balances change once they do.</span> }
+            else { <span><i class="bi bi-calendar-event me-1"></i>Saved as planned. Mark it paid later.</span> }
+        </div>
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-outline-secondary" @onclick="() => showForm = false">Cancel</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="Save">
+            @if (busy) { <span class="spinner-border spinner-border-sm me-1"></span> }
+            Save
+        </button>
+    </Footer>
+</Modal>
+
+<Modal Visible="disputing is not null" Title="Payment not received" OnClose="() => disputing = null">
+    <ChildContent>
+        <ErrorAlert Message="@formError" />
+        <p class="small">Tell @disputing?.FromName what's wrong. They will see this and can mark it paid again.</p>
+        <label class="form-label" for="d-reason">Reason</label>
+        <textarea id="d-reason" class="form-control" rows="3" maxlength="500" @bind="disputeReason" placeholder="e.g. Nothing has arrived in my account yet"></textarea>
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-outline-secondary" @onclick="() => disputing = null">Cancel</button>
+        <button class="btn btn-danger" disabled="@(busy || string.IsNullOrWhiteSpace(disputeReason))" @onclick="Dispute">Report not received</button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter, EditorRequired] public string Currency { get; set; } = "";
+    [Parameter] public IReadOnlyList<MemberDto> Members { get; set; } = [];
+    [Parameter] public IReadOnlyList<BalanceDto> Balances { get; set; } = [];
+    [Parameter] public Guid? MyMemberId { get; set; }
+    [Parameter] public bool IsOrganizer { get; set; }
+    [Parameter] public bool CanRecord { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<ReceiptDto>> OnReceipts { get; set; }
+
+    private SettleUpDto? data;
+    private IReadOnlyList<SettlementDto>? history;
+    private string? error;
+    private string? formError;
+    private bool busy;
+    private Guid? confirmDelete;
+
+    private bool showForm;
+    private bool fromCard;
+    private decimal? suggested;
+    private string formTitle = "Record payment";
+    private PaymentForm form = new();
+    private IBrowserFile? proof;
+
+    private SettlementDto? disputing;
+    private string? disputeReason;
+
+    /// <summary>The recipient or an organizer recording a sent payment confirms it at once.</summary>
+    private bool WillConfirmNow => form.IsSettled && (IsOrganizer || form.ToMemberId == MyMemberId);
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            data = await Settlements.GetSettleUpAsync(EventId);
+            history = (await Settlements.ListAsync(EventId)).OrderByDescending(s => s.CreatedAt).ToList();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); history ??= []; }
+    }
+
+    private void OpenForm(SettleUpCardDto? card, bool settled)
+    {
+        formError = null;
+        proof = null;
+        fromCard = card is not null;
+        suggested = card?.Amount;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        form = card is null
+            ? new PaymentForm
+            {
+                FromMemberId = MyMemberId ?? Members.FirstOrDefault()?.Id ?? Guid.Empty,
+                ToMemberId = Members.FirstOrDefault(m => m.Id != MyMemberId)?.Id ?? Guid.Empty,
+                Date = today,
+                IsSettled = true,
+            }
+            : new PaymentForm { FromMemberId = card.FromMemberId, ToMemberId = card.ToMemberId, Amount = card.Amount, Date = today, IsSettled = settled };
+        formTitle = card is null ? "Record payment" : card.IReceive ? "Confirm you received it" : card.IPay ? "I've paid" : "Record payment";
+        showForm = true;
+    }
+
+    private void ProofSelected(InputFileChangeEventArgs e)
+    {
+        formError = null;
+        var f = e.File;
+        if (f.Size > Ui.MaxReceiptBytes) { formError = $"{f.Name} is larger than 10 MB."; return; }
+        if (!Ui.AcceptedReceiptTypes.Contains(f.ContentType)) { formError = $"{f.Name} is not an image or PDF."; return; }
+        proof = f;
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        formError = null;
+        try
+        {
+            var saved = await Settlements.RecordAsync(EventId, new RecordSettlementRequest(
+                form.FromMemberId, form.ToMemberId, form.Amount ?? 0, form.IsSettled, form.Date, form.Method,
+                string.IsNullOrWhiteSpace(form.Reference) ? null : form.Reference, null, form.ClientId));
+            if (proof is not null)
+            {
+                await using var stream = proof.OpenReadStream(Ui.MaxReceiptBytes);
+                await ReceiptService.UploadAsync(EventId, new UploadReceiptRequest(ReceiptTarget.Settlement, saved.Id, proof.Name, proof.ContentType, proof.Size, stream));
+            }
+            showForm = false;
+            await Changed();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private Task Confirm(SettlementDto s) => Act(() => Settlements.ConfirmAsync(EventId, s.Id, new ConfirmSettlementRequest(s.RowVersion)));
+
+    private Task Revoke(SettlementDto s) => Act(() => Settlements.RevokeConfirmationAsync(EventId, s.Id, new ConfirmSettlementRequest(s.RowVersion)));
+
+    private Task MarkPaidAgain(SettlementDto s) =>
+        Act(() => Settlements.MarkPaidAsync(EventId, s.Id, new MarkSettlementPaidRequest(DateOnly.FromDateTime(DateTime.Today), s.PaymentMethod, s.PaymentReference, s.RowVersion)));
+
+    private Task Delete(SettlementDto s) => Act(async () => { await Settlements.DeleteAsync(EventId, s.Id); return s; });
+
+    private void StartDispute(SettlementDto s)
+    {
+        formError = null;
+        disputeReason = null;
+        disputing = s;
+    }
+
+    private async Task Dispute()
+    {
+        if (disputing is not { } s) return;
+        busy = true;
+        formError = null;
+        try
+        {
+            await Settlements.DisputeAsync(EventId, s.Id, new DisputeSettlementRequest(disputeReason!.Trim(), s.RowVersion));
+            disputing = null;
+            await Changed();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Act(Func<Task<SettlementDto>> action)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await action();
+            confirmDelete = null;
+            await Changed();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Changed()
+    {
+        await Load();
+        await OnChanged.InvokeAsync();
+    }
+
+    private string NameOf(Guid memberId) =>
+        memberId == MyMemberId ? "You" : Members.FirstOrDefault(m => m.Id == memberId)?.DisplayName ?? "Member";
+
+    private static string Details(SettlementDto s)
+    {
+        var parts = new List<string>();
+        if (s.SettledDate is { } d) parts.Add(Ui.ShortDate(d));
+        if (s.PaymentMethod is { } pm) parts.Add(MethodName(pm));
+        if (!string.IsNullOrEmpty(s.PaymentReference)) parts.Add($"Ref {s.PaymentReference}");
+        return string.Join(" · ", parts);
+    }
+
+    private static string MethodName(PaymentMethod p) => p switch
+    {
+        PaymentMethod.BankTransfer => "Bank transfer",
+        PaymentMethod.DepositSlip => "Deposit slip",
+        PaymentMethod.MobileWallet => "Mobile wallet",
+        _ => p.ToString(),
+    };
+
+    private sealed class PaymentForm
+    {
+        /// <summary>Client id, so a double tap or a retry after a dropped connection records the payment once.</summary>
+        public Guid ClientId { get; } = Guid.CreateVersion7();
+        public Guid FromMemberId { get; set; }
+        public Guid ToMemberId { get; set; }
+        public decimal? Amount { get; set; }
+        public DateOnly Date { get; set; }
+        public PaymentMethod Method { get; set; } = PaymentMethod.BankTransfer;
+        public string? Reference { get; set; }
+        public bool IsSettled { get; set; } = true;
+    }
+}

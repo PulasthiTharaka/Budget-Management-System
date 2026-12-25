@@ -6,7 +6,7 @@ using TripFundPro.Infrastructure.Identity;
 namespace TripFundPro.Infrastructure.Persistence.Configurations;
 
 // Delete behaviour: everything is soft-deleted, so FKs are Restrict (also avoids SQL Server "multiple cascade paths").
-// The only hard cascade is Expense → ExpenseSplit, because split rows are replaced on every edit.
+// The only hard cascades are Expense → ExpenseSplit / ExpenseItem, because those rows are replaced on every edit.
 // Indexes: (EventId, RowVersion) on every event-owned table serves both "list by event" and the sync delta query.
 
 public sealed class EventConfiguration : BaseEntityConfiguration<Event>
@@ -92,8 +92,15 @@ public sealed class ExpenseConfiguration : BaseEntityConfiguration<Expense>
 {
     protected override void ConfigureEntity(EntityTypeBuilder<Expense> b)
     {
-        b.ToTable("Expenses", t => t.HasCheckConstraint("CK_Expenses_Amount", "[TotalAmount] > 0"));
+        b.ToTable("Expenses", t =>
+        {
+            t.HasCheckConstraint("CK_Expenses_Amount", "[TotalAmount] > 0");
+            t.HasCheckConstraint("CK_Expenses_OriginalAmount", "[OriginalAmount] > 0");
+            t.HasCheckConstraint("CK_Expenses_ExchangeRate", "[ExchangeRate] > 0");
+        });
         b.Property(e => e.Title).HasMaxLength(150).IsRequired();
+        b.Property(e => e.CurrencyCode).HasMaxLength(3).IsUnicode(false).IsFixedLength().IsRequired();
+        b.Property(e => e.ExchangeRate).HasPrecision(18, 8);
         b.Property(e => e.Notes).HasMaxLength(2000);
         b.Property(e => e.SplitType).HasConversion<string>().HasMaxLength(20);
 
@@ -101,6 +108,7 @@ public sealed class ExpenseConfiguration : BaseEntityConfiguration<Expense>
         b.HasOne(e => e.PayerMember).WithMany().HasForeignKey(e => e.PayerMemberId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(e => e.Category).WithMany().HasForeignKey(e => e.CategoryId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(e => e.Splits).WithOne(s => s.Expense).HasForeignKey(s => s.ExpenseId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(e => e.Items).WithOne(i => i.Expense).HasForeignKey(i => i.ExpenseId).OnDelete(DeleteBehavior.Cascade);
 
         b.HasIndex(e => new { e.EventId, e.ExpenseDate });
         b.HasIndex(e => new { e.EventId, e.CategoryId });
@@ -113,7 +121,11 @@ public sealed class ExpenseSplitConfiguration : IEntityTypeConfiguration<Expense
 {
     public void Configure(EntityTypeBuilder<ExpenseSplit> b)
     {
-        b.ToTable("ExpenseSplits", t => t.HasCheckConstraint("CK_ExpenseSplits_Share", "[ShareAmount] >= 0"));
+        b.ToTable("ExpenseSplits", t =>
+        {
+            t.HasCheckConstraint("CK_ExpenseSplits_Share", "[ShareAmount] >= 0");
+            t.HasCheckConstraint("CK_ExpenseSplits_OriginalShare", "[OriginalShareAmount] >= 0");
+        });
         b.HasKey(s => s.Id);
         b.Property(s => s.Id).ValueGeneratedNever();
         b.Property(s => s.Percentage).HasPrecision(9, 4);
@@ -129,6 +141,24 @@ public sealed class ExpenseSplitConfiguration : IEntityTypeConfiguration<Expense
     }
 }
 
+public sealed class ExpenseItemConfiguration : IEntityTypeConfiguration<ExpenseItem>
+{
+    public void Configure(EntityTypeBuilder<ExpenseItem> b)
+    {
+        b.ToTable("ExpenseItems", t => t.HasCheckConstraint("CK_ExpenseItems_Amount", "[Amount] > 0"));
+        b.HasKey(i => i.Id);
+        b.Property(i => i.Id).ValueGeneratedNever();
+        b.Property(i => i.Name).HasMaxLength(150).IsRequired();
+
+        // A primitive collection: EF Core stores it as a JSON array in nvarchar(max). Members are checked by the
+        // service when the expense is saved.
+        b.Property(i => i.MemberIds).IsRequired();
+
+        b.HasIndex(i => new { i.ExpenseId, i.SortOrder });
+        b.HasQueryFilter(i => !i.Expense!.IsDeleted);
+    }
+}
+
 public sealed class SettlementConfiguration : BaseEntityConfiguration<Settlement>
 {
     protected override void ConfigureEntity(EntityTypeBuilder<Settlement> b)
@@ -138,15 +168,19 @@ public sealed class SettlementConfiguration : BaseEntityConfiguration<Settlement
             t.HasCheckConstraint("CK_Settlements_Amount", "[Amount] > 0");
             t.HasCheckConstraint("CK_Settlements_Parties", "[FromMemberId] <> [ToMemberId]");
         });
+        b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.PaymentMethod).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.PaymentReference).HasMaxLength(100);
         b.Property(s => s.Notes).HasMaxLength(1000);
+        b.Property(s => s.ConfirmedBy).HasMaxLength(450);
+        b.Property(s => s.DisputeReason).HasMaxLength(500);
+        b.Ignore(s => s.IsSettled);
 
         b.HasOne(s => s.Event).WithMany(e => e.Settlements).HasForeignKey(s => s.EventId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(s => s.FromMember).WithMany().HasForeignKey(s => s.FromMemberId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(s => s.ToMember).WithMany().HasForeignKey(s => s.ToMemberId).OnDelete(DeleteBehavior.Restrict);
 
-        b.HasIndex(s => new { s.EventId, s.IsSettled });
+        b.HasIndex(s => new { s.EventId, s.Status });
         b.HasIndex(s => new { s.EventId, s.RowVersion });
     }
 }
@@ -170,6 +204,62 @@ public sealed class ReceiptAttachmentConfiguration : BaseEntityConfiguration<Rec
         b.HasOne(r => r.Settlement).WithMany(s => s.Receipts).HasForeignKey(r => r.SettlementId).OnDelete(DeleteBehavior.Restrict);
 
         b.HasIndex(r => new { r.EventId, r.RowVersion });
+    }
+}
+
+public sealed class EventCategoryBudgetConfiguration : BaseEntityConfiguration<EventCategoryBudget>
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<EventCategoryBudget> b)
+    {
+        b.ToTable("EventCategoryBudgets", t => t.HasCheckConstraint("CK_EventCategoryBudgets_Amount", "[Amount] >= 0"));
+
+        b.HasOne(x => x.Event).WithMany(e => e.CategoryBudgets).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+
+        // One live cap per category per event; a soft-deleted cap can be re-created.
+        b.HasIndex(x => new { x.EventId, x.CategoryId }).IsUnique().HasFilter("[IsDeleted] = 0");
+        b.HasIndex(x => new { x.EventId, x.RowVersion });
+    }
+}
+
+public sealed class PaymentDetailConfiguration : BaseEntityConfiguration<PaymentDetail>
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<PaymentDetail> b)
+    {
+        b.ToTable("PaymentDetails", t => t.HasCheckConstraint("CK_PaymentDetails_SingleOwner",
+            "(CASE WHEN [UserId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [EventMemberId] IS NULL THEN 0 ELSE 1 END) = 1"));
+        b.Property(p => p.UserId).HasMaxLength(450);
+        b.Property(p => p.Type).HasConversion<string>().HasMaxLength(20);
+        b.Property(p => p.Label).HasMaxLength(60).IsRequired();
+        b.Property(p => p.AccountName).HasMaxLength(100);
+        b.Property(p => p.AccountIdentifier).HasMaxLength(100).IsRequired();
+        b.Property(p => p.BankName).HasMaxLength(100);
+        b.Property(p => p.BranchOrSwift).HasMaxLength(100);
+        b.Property(p => p.Notes).HasMaxLength(300);
+        b.Property(p => p.QrStorageKey).HasMaxLength(400).IsUnicode(false);
+        b.Property(p => p.QrContentType).HasMaxLength(100).IsUnicode(false);
+
+        b.HasOne<ApplicationUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(p => p.EventMember).WithMany().HasForeignKey(p => p.EventMemberId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasIndex(p => p.UserId).HasFilter("[UserId] IS NOT NULL");
+        b.HasIndex(p => p.EventMemberId).HasFilter("[EventMemberId] IS NOT NULL");
+        b.HasIndex(p => p.RowVersion);
+    }
+}
+
+public sealed class EventShareLinkConfiguration : BaseEntityConfiguration<EventShareLink>
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<EventShareLink> b)
+    {
+        b.ToTable("EventShareLinks");
+        b.Property(l => l.TokenHash).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
+        b.Property(l => l.Label).HasMaxLength(100);
+
+        b.HasOne(l => l.Event).WithMany().HasForeignKey(l => l.EventId).OnDelete(DeleteBehavior.Restrict);
+
+        b.HasIndex(l => l.TokenHash).IsUnique();
+        b.HasIndex(l => new { l.EventId, l.RowVersion });
     }
 }
 

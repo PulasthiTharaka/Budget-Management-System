@@ -1,0 +1,10 @@
+@* Initials in a circle. The full name is the accessible label. *@
+<span class="tf-avatar @SizeClass @Class" role="img" aria-label="@Name" title="@Name">@Ui.Initials(Name)</span>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string Size { get; set; } = "";   // "", "sm", "lg"
+    [Parameter] public string? Class { get; set; }
+
+    private string SizeClass => string.IsNullOrEmpty(Size) ? "" : $"tf-avatar-{Size}";
+}

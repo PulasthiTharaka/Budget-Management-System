@@ -1,0 +1,87 @@
+@inject IJSRuntime JS
+@* One payout method (bank account, UPI, wallet …) with copy buttons and the QR code if there is one. *@
+<div class="tf-paydetail @(Detail.IsPreferred ? "tf-paydetail-preferred" : "")">
+    <div class="d-flex align-items-start gap-2">
+        <span class="tf-cat-icon tf-paydetail-icon"><i class="bi bi-@Icon(Detail.Type)" aria-hidden="true"></i></span>
+        <div class="flex-grow-1 min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-semibold">@Detail.Label</span>
+                @if (Detail.IsPreferred) { <StatusPill Tone="Tone.Positive" Icon="star-fill" Text="Preferred" /> }
+                <span class="small tf-muted">@TypeName(Detail.Type)</span>
+            </div>
+            <dl class="tf-paydetail-fields">
+                @if (!string.IsNullOrEmpty(Detail.AccountName)) { <dt>Name</dt><dd>@Detail.AccountName</dd> }
+                <dt>@IdentifierName(Detail.Type)</dt>
+                <dd>
+                    <span class="tf-mono">@Detail.AccountIdentifier</span>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1" aria-label="Copy @IdentifierName(Detail.Type)"
+                            @onclick="() => Copy(Detail.AccountIdentifier)">
+                        <i class="bi @(copied ? "bi-check2" : "bi-copy")" aria-hidden="true"></i>
+                    </button>
+                </dd>
+                @if (!string.IsNullOrEmpty(Detail.BankName)) { <dt>Bank</dt><dd>@Detail.BankName</dd> }
+                @if (!string.IsNullOrEmpty(Detail.BranchOrSwift)) { <dt>Branch / SWIFT</dt><dd class="tf-mono">@Detail.BranchOrSwift</dd> }
+                @if (!string.IsNullOrEmpty(Detail.Notes)) { <dt>Notes</dt><dd>@Detail.Notes</dd> }
+            </dl>
+        </div>
+        @if (Detail.HasQrCode)
+        {
+            <button type="button" class="tf-qr-thumb" aria-label="Show QR code for @Detail.Label" @onclick="() => showQr = true">
+                <img src="files/payment-details/@Detail.Id/qr?v=@Detail.RowVersion" alt="" loading="lazy" />
+            </button>
+        }
+        @Actions
+    </div>
+</div>
+
+<Modal Visible="showQr" Title="@($"{Detail.Label} · QR code")" Size="sm" OnClose="() => showQr = false">
+    <div class="text-center">
+        <img src="files/payment-details/@Detail.Id/qr?v=@Detail.RowVersion" alt="QR code for @Detail.Label" class="img-fluid rounded bg-white p-2" />
+        <div class="small tf-muted mt-2">Scan with your banking or wallet app.</div>
+    </div>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public PaymentDetailDto Detail { get; set; } = default!;
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private bool showQr;
+    private bool copied;
+
+    private async Task Copy(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            copied = true;
+        }
+        catch (JSException) { copied = false; }
+    }
+
+    public static string Icon(PaymentDetailType t) => t switch
+    {
+        PaymentDetailType.BankAccount => "bank",
+        PaymentDetailType.Iban => "globe2",
+        PaymentDetailType.Upi => "qr-code",
+        PaymentDetailType.MobileWallet => "phone",
+        _ => "wallet2",
+    };
+
+    public static string TypeName(PaymentDetailType t) => t switch
+    {
+        PaymentDetailType.BankAccount => "Bank account",
+        PaymentDetailType.Iban => "IBAN",
+        PaymentDetailType.Upi => "UPI",
+        PaymentDetailType.MobileWallet => "Mobile wallet",
+        _ => "Other",
+    };
+
+    public static string IdentifierName(PaymentDetailType t) => t switch
+    {
+        PaymentDetailType.BankAccount => "Account no.",
+        PaymentDetailType.Iban => "IBAN",
+        PaymentDetailType.Upi => "UPI ID",
+        PaymentDetailType.MobileWallet => "Number",
+        _ => "Details",
+    };
+}

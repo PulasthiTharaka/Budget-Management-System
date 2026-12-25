@@ -1,0 +1,14 @@
+@* Cycles Light → Dark → Auto. Handled by wwwroot/js/theme.js through the data attribute, so it works on statically
+   rendered pages too. The label and icon are filled in by the script from the saved choice. *@
+<button type="button" class="@Class tf-theme-toggle" data-tf-theme-toggle aria-label="Switch colour theme" title="Theme: light, dark or follow the system">
+    <i class="bi bi-circle-half" data-tf-theme-icon aria-hidden="true"></i>
+    @if (ShowLabel)
+    {
+        <span data-tf-theme-label>Auto</span>
+    }
+</button>
+
+@code {
+    [Parameter] public string Class { get; set; } = "btn btn-sm btn-outline-secondary";
+    [Parameter] public bool ShowLabel { get; set; } = true;
+}

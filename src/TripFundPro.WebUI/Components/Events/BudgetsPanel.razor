@@ -1,0 +1,202 @@
+@inject IBudgetService Budgets
+
+@* Budgets tab: category caps with traffic-light health, contribution vs consumption, and foreign-currency totals. *@
+@if (Analytics is null)
+{
+    <SkeletonPage Kpis="3" />
+}
+else
+{
+    var b = Analytics.Budgets;
+    var cur = Analytics.Currency;
+
+    <ErrorAlert Message="@error" OnDismiss="() => error = null" />
+
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-md-4">
+            <KpiTile Label="Overall budget" Icon="bullseye" Value="@(b.TotalBudget is { } t ? Ui.Money(t, cur) : "Not set")">
+                <Note>
+                    @if (b.TotalBudget is null) { <span>Set one with Edit at the top of the page.</span> }
+                    else { <span>@Ui.Money(b.TotalSpent, cur) spent</span> }
+                </Note>
+                <ChildContent>
+                    @if (b.TotalBudget is not null)
+                    {
+                        <ProgressBar Percent="b.TotalPercentUsed ?? 0" Health="b.TotalHealth" Size="sm" Class="mt-2" Label="Overall budget used" />
+                        <div class="mt-2"><HealthPill Health="b.TotalHealth" /></div>
+                    }
+                </ChildContent>
+            </KpiTile>
+        </div>
+        <div class="col-6 col-md-4">
+            <KpiTile Label="Category caps" Icon="tags" Value="@Ui.Money(b.CategoryCapsTotal, cur)">
+                <Note>
+                    @if (b.TotalBudget is { } total && b.CategoryCapsTotal > total)
+                    {
+                        <span class="tf-warning">@Ui.Money(b.CategoryCapsTotal - total, cur) more than the overall budget</span>
+                    }
+                    else
+                    {
+                        <span>@b.Categories.Count(c => c.Cap is not null) categor@(b.Categories.Count(c => c.Cap is not null) == 1 ? "y" : "ies") capped</span>
+                    }
+                </Note>
+            </KpiTile>
+        </div>
+        <div class="col-6 col-md-4">
+            @{ var atRisk = b.Categories.Count(c => c.Health is BudgetHealth.Warning or BudgetHealth.Critical); }
+            <KpiTile Label="Needs attention" Icon="exclamation-triangle" Value="@atRisk.ToString()" Tone="@(atRisk > 0 ? Tone.Warning : Tone.Positive)">
+                <Note>@(atRisk == 0 ? "All capped categories are healthy" : "categories at 75 % or more of their cap")</Note>
+            </KpiTile>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="tf-card">
+                <div class="tf-card-header">
+                    <i class="bi bi-tags" aria-hidden="true"></i>Spending by category
+                    <span class="ms-auto small tf-muted fw-normal d-none d-sm-inline">Green &lt; 75 % · amber 75–95 % · red &gt; 95 %</span>
+                </div>
+                @if (b.Categories.Count == 0)
+                {
+                    <EmptyState Icon="tags" Title="No categories yet" Class="py-4" />
+                }
+                else
+                {
+                    <ul class="tf-list">
+                        @foreach (var c in b.Categories.OrderByDescending(c => c.PercentUsed ?? -1).ThenByDescending(c => c.Spent))
+                        {
+                            <li class="tf-list-item align-items-start">
+                                <span class="tf-cat-icon" style="background:@c.Color"><i class="bi bi-@c.Icon" aria-hidden="true"></i></span>
+                                <div class="tf-list-item-main">
+                                    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-baseline">
+                                        <span class="fw-semibold">@c.Name <span class="small tf-muted fw-normal">· @c.ExpenseCount</span></span>
+                                        <span class="small tf-num">
+                                            <span class="fw-semibold">@Ui.Amount(c.Spent)</span>
+                                            @if (c.Cap is { } cap) { <span class="tf-muted"> / @Ui.Amount(cap)</span> }
+                                        </span>
+                                    </div>
+                                    @if (editing == c.CategoryId)
+                                    {
+                                        <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+                                            <div class="input-group input-group-sm" style="max-width:13rem">
+                                                <span class="input-group-text">@cur</span>
+                                                <input class="form-control tf-num" type="number" min="0" step="0.01" @bind="capInput"
+                                                       aria-label="Cap for @c.Name" @onkeydown="e => CapKey(e, c)" />
+                                            </div>
+                                            <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="() => SaveCap(c)">Save</button>
+                                            @if (c.BudgetId is not null)
+                                            {
+                                                <button class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => RemoveCap(c)">Remove cap</button>
+                                            }
+                                            <button class="btn btn-link btn-sm" @onclick="() => editing = null">Cancel</button>
+                                        </div>
+                                    }
+                                    else if (c.Cap is not null)
+                                    {
+                                        <ProgressBar Percent="c.PercentUsed ?? 0" Health="c.Health" Size="sm" Class="my-2" Label="@($"{c.Name} cap used")" />
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                                            <HealthPill Health="c.Health" />
+                                            <span class="@(c.Remaining < 0 ? "tf-negative" : "tf-muted") tf-num">
+                                                @(c.Remaining < 0 ? $"{Ui.Amount(-c.Remaining!.Value)} over" : $"{Ui.Amount(c.Remaining ?? 0)} left") · @((c.PercentUsed ?? 0).ToString("0.#"))%
+                                            </span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="small tf-muted mt-1">No cap</div>
+                                    }
+                                </div>
+                                @if (IsOrganizer && editing != c.CategoryId)
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => StartEdit(c)" aria-label="@(c.Cap is null ? "Set" : "Change") cap for @c.Name">
+                                        <i class="bi @(c.Cap is null ? "bi-plus-lg" : "bi-pencil")" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">@(c.Cap is null ? "Set cap" : "Edit")</span>
+                                    </button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+        <div class="col-lg-5 d-flex flex-column gap-3">
+            <div class="tf-card">
+                <div class="tf-card-header"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Contribution vs consumption</div>
+                <div class="tf-card-body">
+                    <FlowBars Members="Analytics.Members" Currency="@cur" />
+                    <p class="small tf-muted mt-3 mb-0">Contributed is what a member put in (advances and bills paid, less pool cash they hold). Consumed is their share of the expenses.</p>
+                </div>
+            </div>
+            @if (Analytics.ForeignCurrencies.Count > 0)
+            {
+                <div class="tf-card">
+                    <div class="tf-card-header"><i class="bi bi-globe2" aria-hidden="true"></i>Foreign currencies</div>
+                    <ul class="tf-list">
+                        @foreach (var fc in Analytics.ForeignCurrencies)
+                        {
+                            <li class="tf-list-item">
+                                <StatusPill Tone="Tone.Brand" Text="@fc.CurrencyCode" />
+                                <div class="tf-list-item-main small">
+                                    <span class="tf-num">@Ui.Money(fc.OriginalTotal, fc.CurrencyCode)</span>
+                                    <span class="tf-muted">· @fc.ExpenseCount expense@(fc.ExpenseCount == 1 ? "" : "s")</span>
+                                </div>
+                                <MoneyText Value="fc.BaseTotal" Currency="@cur" Class="fw-semibold small" />
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter] public EventAnalyticsDto? Analytics { get; set; }
+    [Parameter] public bool IsOrganizer { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Guid? editing;
+    private decimal? capInput;
+    private bool busy;
+    private string? error;
+
+    private void StartEdit(CategoryBudgetDto c)
+    {
+        editing = c.CategoryId;
+        capInput = c.Cap;
+        error = null;
+    }
+
+    private async Task CapKey(KeyboardEventArgs e, CategoryBudgetDto c)
+    {
+        if (e.Key == "Enter") await SaveCap(c);
+        else if (e.Key == "Escape") editing = null;
+    }
+
+    private async Task SaveCap(CategoryBudgetDto c)
+    {
+        if (capInput is not { } amount || amount < 0)
+        {
+            error = "Enter a cap of zero or more.";
+            return;
+        }
+        await Run(() => Budgets.SetCategoryBudgetAsync(EventId, c.CategoryId, new SetCategoryBudgetRequest(amount, c.BudgetId, c.RowVersion)));
+    }
+
+    private Task RemoveCap(CategoryBudgetDto c) => Run(() => Budgets.RemoveCategoryBudgetAsync(EventId, c.CategoryId));
+
+    private async Task Run(Func<Task<BudgetOverviewDto>> action)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await action();
+            editing = null;
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+}

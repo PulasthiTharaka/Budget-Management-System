@@ -1,0 +1,18 @@
+@* Small rounded label. Use Tone for meaning (positive/warning/negative), never colour alone: the text says it too. *@
+<span class="tf-pill tf-pill-@Tones.Css(Tone) @(Dot ? "tf-pill-dot" : "") @Class" title="@Title">
+    @if (!string.IsNullOrEmpty(Icon))
+    {
+        <i class="bi bi-@Icon" aria-hidden="true"></i>
+    }
+    @(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Text)))
+</span>
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public Tone Tone { get; set; } = Tone.Neutral;
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public bool Dot { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

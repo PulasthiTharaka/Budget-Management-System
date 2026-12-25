@@ -1,0 +1,6 @@
+@* Budget traffic light: green under 75 %, amber 75–95 %, red over 95 %. *@
+<StatusPill Tone="Tones.For(Health)" Dot="true" Text="@Tones.Label(Health)" />
+
+@code {
+    [Parameter] public BudgetHealth? Health { get; set; }
+}

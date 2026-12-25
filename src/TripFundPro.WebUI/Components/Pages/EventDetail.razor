@@ -4,6 +4,9 @@
 @inject IEventService Events
 @inject IMemberService MemberService
 @inject ICategoryService CategoryService
+@inject IBudgetService BudgetService
+@inject IExpenseService ExpenseService
+@inject NavigationManager Nav
 
 <PageTitle>@(dashboard?.Event.Title ?? "Event") · TripFund Pro</PageTitle>
 
@@ -14,45 +17,46 @@
 }
 else if (dashboard is null)
 {
-    <div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+    <SkeletonPage />
 }
 else
 {
     var evt = dashboard.Event;
 
     @* ── Header ───────────────────────────────────────────────────────────────────────── *@
-    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
-        <div>
-            <a href="" class="small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>My events</a>
-            <h1 class="h3 mb-1 mt-1">@evt.Title</h1>
-            <div class="text-body-secondary small">
-                <i class="bi bi-calendar3 me-1"></i>@Ui.DateRange(evt.StartDate, evt.EndDate)
-                <span class="badge @Ui.StatusBadge(evt.Status) ms-2">@evt.Status</span>
-                @if (evt.IsOrganizer) { <span class="badge text-bg-light border ms-1">You are an organizer</span> }
-            </div>
+    <a href="" class="small text-decoration-none d-inline-block mb-2"><i class="bi bi-arrow-left me-1"></i>My events</a>
+    <PageHeader Title="@evt.Title">
+        <Subtitle>
+            <span class="d-inline-flex flex-wrap gap-2 align-items-center">
+                <span><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>@Ui.DateRange(evt.StartDate, evt.EndDate)</span>
+                <StatusPill Tone="Tones.For(evt.Status)" Text="@evt.Status.ToString()" />
+                <StatusPill Tone="Tone.Brand" Text="@evt.Currency" Title="Event currency" />
+                @if (evt.IsOrganizer) { <StatusPill Icon="star" Text="Organizer" /> }
+            </span>
             @if (!string.IsNullOrWhiteSpace(evt.Description))
             {
-                <p class="small text-body-secondary mt-2 mb-0">@evt.Description</p>
+                <span class="d-block mt-2">@evt.Description</span>
             }
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <div class="btn-group">
-                <a class="btn btn-outline-secondary btn-sm" href="files/events/@EventId/reports/summary.pdf" target="_blank">
-                    <i class="bi bi-file-earmark-pdf me-1"></i>Summary PDF
+        </Subtitle>
+        <Actions>
+            <div class="btn-group" role="group" aria-label="Reports">
+                <a class="btn btn-outline-secondary btn-sm" href="files/events/@EventId/reports/summary.pdf" target="_blank" title="Executive summary PDF">
+                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">PDF</span>
                 </a>
-                <a class="btn btn-outline-secondary btn-sm" href="files/events/@EventId/reports/summary.xlsx">
-                    <i class="bi bi-file-earmark-excel me-1"></i>Excel
+                <a class="btn btn-outline-secondary btn-sm" href="files/events/@EventId/reports/summary.xlsx" title="Excel workbook">
+                    <i class="bi bi-file-earmark-excel" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Excel</span>
                 </a>
                 @if (evt.MyMemberId is { } me)
                 {
-                    <a class="btn btn-outline-secondary btn-sm" href="files/events/@EventId/reports/members/@me/statement.pdf" target="_blank">
-                        <i class="bi bi-person-lines-fill me-1"></i>My statement
+                    <a class="btn btn-outline-secondary btn-sm" href="files/events/@EventId/reports/members/@me/statement.pdf" target="_blank" title="My statement PDF">
+                        <i class="bi bi-person-lines-fill" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">My statement</span>
                     </a>
                 }
             </div>
             @if (evt.IsOrganizer)
             {
-                <button class="btn btn-outline-primary btn-sm" @onclick="() => showEdit = true"><i class="bi bi-pencil me-1"></i>Edit</button>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="() => showShare = true"><i class="bi bi-share me-1"></i>Share</button>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="() => showEdit = true"><i class="bi bi-pencil me-1"></i>Edit</button>
                 <select class="form-select form-select-sm w-auto" value="@evt.Status" @onchange="ChangeStatus" aria-label="Event status">
                     @foreach (var s in Enum.GetValues<EventStatus>())
                     {
@@ -60,110 +64,164 @@ else
                     }
                 </select>
             }
-        </div>
-    </div>
+            @if (CanAddExpenses)
+            {
+                <button class="btn btn-primary btn-sm d-none d-md-inline-block" @onclick="() => OpenExpense(null)"><i class="bi bi-plus-lg me-1"></i>Add expense</button>
+            }
+        </Actions>
+    </PageHeader>
 
     <ErrorAlert Message="@error" OnDismiss="() => error = null" />
 
     @* ── Tabs ─────────────────────────────────────────────────────────────────────────── *@
-    <ul class="nav nav-pills tf-tabs mb-3">
-        @foreach (var t in Tabs)
+    <nav class="nav tf-tabs mb-3" role="tablist" aria-label="Event sections">
+        @foreach (var t in TabList)
         {
-            <li class="nav-item">
-                <button class="nav-link @(tab == t.Key ? "active" : "")" @onclick="() => tab = t.Key">
-                    <i class="bi @t.Icon me-1"></i>@t.Label
-                </button>
-            </li>
+            <button type="button" role="tab" class="nav-link @(CurrentTab == t.Key ? "active" : "")" aria-selected="@(CurrentTab == t.Key)"
+                    @onclick="() => SelectTab(t.Key)">
+                <i class="bi @t.Icon me-1" aria-hidden="true"></i>@t.Label
+                @if (t.Key == "settle" && pendingForMe > 0)
+                {
+                    <span class="tf-pill tf-pill-warning ms-1" title="Payments waiting for you">@pendingForMe</span>
+                }
+            </button>
         }
-    </ul>
+    </nav>
 
-    @switch (tab)
-    {
-        case "overview":
-            <OverviewCards Dashboard="dashboard" />
-            <div class="row g-3 mt-0">
-                <div class="col-lg-7">
-                    <BalanceTable Balances="dashboard.Balances" Currency="@evt.Currency" EventId="EventId" MyMemberId="evt.MyMemberId" />
-                </div>
-                <div class="col-lg-5">
-                    <TransferList Transfers="dashboard.SuggestedTransfers" Currency="@evt.Currency" MyMemberId="evt.MyMemberId"
-                                  CanRecord="CanRecordSettlements" OnRecord="RecordSuggested" />
-                    <div class="mt-3">
-                        <CategoryBreakdown Categories="dashboard.Categories" Currency="@evt.Currency" />
+    <div role="tabpanel">
+        @switch (CurrentTab)
+        {
+            case "overview":
+                <OverviewCards Dashboard="dashboard" Analytics="analytics" OnSettleUp='() => SelectTab("settle")' />
+                <div class="row g-3 mt-0">
+                    <div class="col-lg-7">
+                        <div class="tf-card h-100">
+                            <div class="tf-card-header">
+                                <i class="bi bi-receipt" aria-hidden="true"></i>Recent expenses
+                                <button class="btn btn-link btn-sm p-0 ms-auto" @onclick='() => SelectTab("expenses")'>View all</button>
+                            </div>
+                            @if (dashboard.RecentExpenses.Count == 0)
+                            {
+                                <EmptyState Icon="receipt" Title="No expenses yet" Class="py-4">
+                                    <Text>Log the first bill and everyone's share is worked out for you.</Text>
+                                    <ChildContent>
+                                        @if (CanAddExpenses)
+                                        {
+                                            <button class="btn btn-primary btn-sm" @onclick="() => OpenExpense(null)"><i class="bi bi-plus-lg me-1"></i>Add expense</button>
+                                        }
+                                    </ChildContent>
+                                </EmptyState>
+                            }
+                            else
+                            {
+                                <ExpenseRows Items="dashboard.RecentExpenses" Currency="@evt.Currency" OnOpen="OpenExpense" OnReceipts="OpenReceipts" Compact="true" />
+                            }
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <TransferList Transfers="dashboard.SuggestedTransfers" Currency="@evt.Currency" MyMemberId="evt.MyMemberId" Max="5"
+                                      OnOpen='() => SelectTab("settle")' />
                     </div>
                 </div>
-            </div>
-            <div class="card tf-card mt-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span>Recent expenses</span>
-                    <button class="btn btn-link btn-sm p-0" @onclick='() => tab = "expenses"'>View all</button>
-                </div>
-                <ExpenseRows Items="dashboard.RecentExpenses" Currency="@evt.Currency" OnOpen="OpenExpense" OnReceipts="OpenReceipts" Compact="true" />
-            </div>
-            break;
+                break;
 
-        case "expenses":
-            <ExpenseLog @ref="expenseLog" EventId="EventId" Currency="@evt.Currency" Members="members" Categories="categories"
-                        CanAdd="evt.Status is EventStatus.Planning or EventStatus.Active"
-                        OnAdd="() => OpenExpense(null)" OnOpen="OpenExpense" OnReceipts="OpenReceipts" />
-            break;
+            case "expenses":
+                <ExpenseLog @ref="expenseLog" EventId="EventId" Currency="@evt.Currency" Members="members" Categories="categories"
+                            CanAdd="CanAddExpenses" OnAdd="() => OpenExpense(null)" OnOpen="OpenExpense" OnReceipts="OpenReceipts" />
+                break;
 
-        case "advances":
-            <AdvancesPanel EventId="EventId" Currency="@evt.Currency" Members="members" IsOrganizer="evt.IsOrganizer"
-                           CanEdit="evt.Status is EventStatus.Planning or EventStatus.Active" OnChanged="Reload" OnReceipts="ShowReceiptList" />
-            break;
+            case "budgets":
+                <BudgetsPanel EventId="EventId" Analytics="analytics" IsOrganizer="evt.IsOrganizer" OnChanged="Reload" />
+                break;
 
-        case "members":
-            <MembersPanel EventId="EventId" Members="members" Balances="dashboard.Balances" Currency="@evt.Currency"
-                          IsOrganizer="evt.IsOrganizer" OnChanged="Reload" />
-            break;
+            case "settle":
+                <SettleUpPanel EventId="EventId" Currency="@evt.Currency" Members="members" Balances="dashboard.Balances"
+                               MyMemberId="evt.MyMemberId" IsOrganizer="evt.IsOrganizer" CanRecord="CanRecordSettlements"
+                               OnChanged="Reload" OnReceipts="ShowReceiptList" />
+                break;
 
-        case "settlements":
-            <SettlementsPanel @ref="settlementsPanel" EventId="EventId" Currency="@evt.Currency" Members="members"
-                              Suggested="dashboard.SuggestedTransfers" MyMemberId="evt.MyMemberId" IsOrganizer="evt.IsOrganizer"
-                              CanRecord="CanRecordSettlements" OnChanged="Reload" />
-            break;
+            case "advances":
+                <AdvancesPanel EventId="EventId" Currency="@evt.Currency" Members="members" IsOrganizer="evt.IsOrganizer"
+                               CanEdit="CanAddExpenses" OnChanged="Reload" OnReceipts="ShowReceiptList" />
+                break;
+
+            case "members":
+                <MembersPanel EventId="EventId" Members="members" Balances="dashboard.Balances" Currency="@evt.Currency"
+                              IsOrganizer="evt.IsOrganizer" OnChanged="Reload" />
+                break;
+
+            case "activity":
+                <ActivityFeed EventId="EventId" />
+                break;
+        }
+    </div>
+
+    @if (CanAddExpenses && CurrentTab is "overview" or "expenses")
+    {
+        <button class="tf-fab d-md-none" aria-label="Add expense" @onclick="() => OpenExpense(null)"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
     }
 
     <EventFormModal Visible="showEdit" Existing="evt" OnClose="() => showEdit = false" OnSaved="_ => Reload()" />
 
     <ExpenseFormModal Visible="showExpense" EventId="EventId" ExpenseId="editingExpenseId" Currency="@evt.Currency"
                       Members="members" Categories="categories" MyMemberId="evt.MyMemberId" IsOrganizer="evt.IsOrganizer"
-                      ReadOnly="!(evt.Status is EventStatus.Planning or EventStatus.Active)"
+                      ReadOnly="!CanAddExpenses"
                       OnClose="() => showExpense = false" OnSaved="ExpenseSaved" OnViewReceipt="ShowReceiptAt" />
 
     <ReceiptViewerModal EventId="EventId" Receipts="viewerReceipts" StartIndex="viewerIndex" OnClose="() => viewerReceipts = null" />
+
+    @if (evt.IsOrganizer)
+    {
+        <ShareLinksModal Visible="showShare" EventId="EventId" OnClose="() => showShare = false" />
+    }
 }
 
 @code {
     [Parameter] public Guid EventId { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
 
-    private static readonly (string Key, string Label, string Icon)[] Tabs =
+    private static readonly (string Key, string Label, string Icon)[] TabList =
     [
         ("overview", "Overview", "bi-speedometer2"),
         ("expenses", "Expenses", "bi-receipt"),
+        ("budgets", "Budgets", "bi-bullseye"),
+        ("settle", "Settle up", "bi-arrow-left-right"),
         ("advances", "Advances", "bi-cash-coin"),
         ("members", "Members", "bi-people"),
-        ("settlements", "Settlements", "bi-arrow-left-right"),
+        ("activity", "Activity", "bi-clock-history"),
     ];
 
     private EventDashboardDto? dashboard;
+    private EventAnalyticsDto? analytics;
     private IReadOnlyList<MemberDto> members = [];
     private IReadOnlyList<CategoryDto> categories = [];
-    private string tab = "overview";
+    private Guid loadedEventId;
+    private int pendingForMe;
     private string? loadError;
     private string? error;
     private bool showEdit;
+    private bool showShare;
     private bool showExpense;
     private Guid? editingExpenseId;
     private IReadOnlyList<ReceiptDto>? viewerReceipts;
     private int viewerIndex;
     private ExpenseLog? expenseLog;
-    private SettlementsPanel? settlementsPanel;
 
+    private string CurrentTab => TabList.Any(t => t.Key == Tab) ? Tab! : "overview";
+    private bool CanAddExpenses => dashboard?.Event.Status is EventStatus.Planning or EventStatus.Active;
     private bool CanRecordSettlements => dashboard?.Event.Status is not (EventStatus.Closed or EventStatus.Cancelled);
 
-    protected override async Task OnParametersSetAsync() => await Reload();
+    [Inject] private ISettlementService SettlementService { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Switching tabs only changes the query string; reload data only when a different event is opened.
+        if (EventId == loadedEventId) return;
+        loadedEventId = EventId;
+        dashboard = null;
+        analytics = null;
+        await Reload();
+    }
 
     private async Task Reload()
     {
@@ -172,6 +230,9 @@ else
             dashboard = await Events.GetDashboardAsync(EventId);
             members = await MemberService.ListAsync(EventId);
             if (categories.Count == 0) categories = await CategoryService.ListAsync();
+            analytics = await BudgetService.GetAnalyticsAsync(EventId);
+            var settle = await SettlementService.GetSettleUpAsync(EventId);
+            pendingForMe = settle.AwaitingMyConfirmation.Count;
             loadError = null;
         }
         catch (Exception ex)
@@ -179,6 +240,9 @@ else
             loadError = Ui.ErrorMessage(ex);
         }
     }
+
+    private void SelectTab(string key) =>
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("tab", key == "overview" ? null : key), replace: true);
 
     private async Task ChangeStatus(ChangeEventArgs e)
     {
@@ -207,7 +271,7 @@ else
     {
         try
         {
-            var expense = await ExpenseServiceAccessor.GetAsync(EventId, expenseId);
+            var expense = await ExpenseService.GetAsync(EventId, expenseId);
             ShowReceiptList(expense.Receipts);
         }
         catch (Exception ex) { error = Ui.ErrorMessage(ex); }
@@ -222,13 +286,4 @@ else
         viewerIndex = args.Index;
     }
 
-    private async Task RecordSuggested(TransferDto t)
-    {
-        tab = "settlements";
-        StateHasChanged();
-        await Task.Yield();
-        settlementsPanel?.OpenRecord(t);
-    }
-
-    [Inject] private IExpenseService ExpenseServiceAccessor { get; set; } = default!;
 }

@@ -1,0 +1,13 @@
+<StatusPill Tone="Tones.For(Status)" Icon="@Icon" Text="@Tones.Label(Status)" />
+
+@code {
+    [Parameter] public SettlementStatus Status { get; set; }
+
+    private string Icon => Status switch
+    {
+        SettlementStatus.Confirmed => "check2-circle",
+        SettlementStatus.Paid => "hourglass-split",
+        SettlementStatus.Disputed => "exclamation-octagon",
+        _ => "calendar-event",
+    };
+}

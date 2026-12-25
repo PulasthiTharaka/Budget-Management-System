@@ -1,0 +1,15 @@
+<ul class="tf-list" role="status" aria-live="polite">
+    <li class="tf-visually-hidden">Loading…</li>
+    @for (int i = 0; i < Rows; i++)
+    {
+        <li class="tf-list-item" aria-hidden="true">
+            <Skeleton Kind="Skeleton.SkeletonKind.Circle" Height="2rem" />
+            <div class="tf-list-item-main"><Skeleton Width="55%" /><Skeleton Width="35%" /></div>
+            <Skeleton Width="4.5rem" />
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter] public int Rows { get; set; } = 5;
+}

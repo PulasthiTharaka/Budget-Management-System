@@ -1,20 +1,28 @@
 @inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
+<a class="tf-skip-link" href="#main">Skip to content</a>
+
+<div class="tf-shell">
+    <aside class="tf-sidebar" aria-label="Main navigation">
         <NavMenu />
-    </div>
+    </aside>
 
-    <main>
-        <div class="top-row px-4">
-            <span class="text-body-secondary small d-none d-sm-inline">Trip &amp; event fund manager</span>
-        </div>
+    <div class="tf-main">
+        <header class="tf-topbar">
+            <a class="tf-topbar-brand" href=""><i class="bi bi-wallet2" aria-hidden="true"></i> TripFund Pro</a>
+            <span class="tf-topbar-tagline">Trip &amp; event fund manager</span>
+            <div class="tf-topbar-actions">
+                <ThemeToggle Class="btn btn-sm btn-outline-secondary" ShowLabel="false" />
+            </div>
+        </header>
 
-        <article class="content px-4">
+        <main id="main" class="tf-content" tabindex="-1">
             @Body
-        </article>
-    </main>
+        </main>
+    </div>
 </div>
+
+<BottomNav />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.

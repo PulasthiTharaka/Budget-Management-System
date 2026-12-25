@@ -1,4 +1,5 @@
-using TripFundPro.Application.Common;
+﻿using TripFundPro.Application.Common;
+using TripFundPro.Application.Features.PaymentDetails;
 using TripFundPro.Application.Features.Receipts;
 using TripFundPro.Application.Features.Reports;
 
@@ -35,6 +36,20 @@ internal static class FileEndpoints
 
         files.MapGet("/reports/members/{memberId:guid}/statement.pdf", (Guid eventId, Guid memberId, IReportService svc, CancellationToken ct) =>
             Send(() => svc.MemberStatementPdfAsync(eventId, memberId, ct)));
+
+        // Payout QR codes: visible to the owner and to people who share an event with them; everyone else gets 404.
+        app.MapGet("/files/payment-details/{detailId:guid}/qr", async (Guid detailId, IPaymentDetailService svc, CancellationToken ct) =>
+        {
+            try
+            {
+                var f = await svc.OpenQrCodeAsync(detailId, ct);
+                return Results.Stream(f.Content, f.ContentType);
+            }
+            catch (NotFoundException)
+            {
+                return Results.NotFound();
+            }
+        }).RequireAuthorization();
     }
 
     private static async Task<IResult> Send(Func<Task<FileContent>> generate)

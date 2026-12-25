@@ -3,41 +3,78 @@
 @inject IExpenseService Expenses
 @inject IReceiptService ReceiptService
 
-<Modal Visible="Visible" Title="@(ExpenseId is null ? "Add expense" : ReadOnly ? "Expense" : "Edit expense")" Size="lg" OnClose="OnClose">
+<Modal Visible="Visible" Title="@(ExpenseId is null ? "Add expense" : ReadOnly || !CanEditThis ? "Expense" : "Edit expense")" Size="lg" OnClose="OnClose">
     <ChildContent>
         <ErrorAlert Message="@error" />
         @if (loading)
         {
-            <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+            <Skeleton Kind="Skeleton.SkeletonKind.Title" Width="60%" />
+            <Skeleton Lines="6" />
         }
         else
         {
             RecalculatePreview();
             <fieldset disabled="@(ReadOnly || !CanEditThis)">
+                @* ── What, how much, when ────────────────────────────────────────────── *@
                 <div class="row g-2 mb-3">
-                    <div class="col-12 col-md-7">
-                        <label class="form-label">What was it for?</label>
-                        <input class="form-control" @bind="form.Title" placeholder="e.g. Fuel – Galle to Matara" maxlength="150" />
+                    <div class="col-12 col-md-6">
+                        <label class="form-label" for="x-title">What was it for?</label>
+                        <input id="x-title" class="form-control" @bind="form.Title" placeholder="e.g. Fuel – Galle to Matara" maxlength="150" />
                     </div>
-                    <div class="col-7 col-md-3">
-                        <label class="form-label">Amount (@Currency)</label>
-                        <InputNumber class="form-control tf-num" @bind-Value="form.TotalAmount" step="0.01" min="0" />
+                    <div class="col-8 col-md-4">
+                        <label class="form-label" for="x-amount">Amount</label>
+                        <div class="input-group">
+                            <input class="form-control flex-grow-0 text-uppercase tf-mono" style="width:4.6rem" maxlength="3" list="x-currencies"
+                                   aria-label="Currency" @bind="CurrencyInput" />
+                            <InputNumber id="x-amount" class="form-control tf-num" @bind-Value="form.TotalAmount" step="0.01" min="0" />
+                        </div>
+                        <datalist id="x-currencies">
+                            @foreach (var c in CommonCurrencies.Prepend(Currency).Distinct()) { <option value="@c"></option> }
+                        </datalist>
                     </div>
-                    <div class="col-5 col-md-2">
-                        <label class="form-label">Date</label>
-                        <InputDate class="form-control" @bind-Value="form.ExpenseDate" />
+                    <div class="col-4 col-md-2">
+                        <label class="form-label" for="x-date">Date</label>
+                        <InputDate id="x-date" class="form-control" @bind-Value="form.ExpenseDate" />
                     </div>
                 </div>
+
+                @if (IsForeign)
+                {
+                    <div class="tf-foreign mb-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-6">
+                                <label class="form-label small mb-1" for="x-rate">Exchange rate</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">1 @form.CurrencyCode =</span>
+                                    <InputNumber id="x-rate" class="form-control tf-num" @bind-Value="form.ExchangeRate" step="0.0001" min="0" />
+                                    <span class="input-group-text">@Currency</span>
+                                </div>
+                            </div>
+                            <div class="col-sm-6 small">
+                                @if (BaseTotal is { } converted)
+                                {
+                                    <span class="tf-muted">Counts as</span> <strong class="tf-num">@Ui.Money(converted, Currency)</strong>
+                                    <div class="tf-muted">The rate is locked to this expense, so later rate changes don't move balances.</div>
+                                }
+                                else
+                                {
+                                    <span class="tf-muted">Enter the rate you were charged (check your card or bank statement).</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label">Category</label>
-                        <select class="form-select" @bind="form.CategoryId">
+                        <label class="form-label" for="x-cat">Category</label>
+                        <select id="x-cat" class="form-select" @bind="form.CategoryId">
                             @foreach (var c in Categories) { <option value="@c.Id">@c.Name</option> }
                         </select>
                     </div>
                     <div class="col-6">
-                        <label class="form-label">Paid by</label>
-                        <select class="form-select" @bind="form.PayerMemberId" disabled="@(!IsOrganizer)">
+                        <label class="form-label" for="x-payer">Paid by</label>
+                        <select id="x-payer" class="form-select" @bind="form.PayerMemberId" disabled="@(!IsOrganizer)">
                             @foreach (var m in Members.Where(m => m.IsActive || m.Id == form.PayerMemberId))
                             {
                                 <option value="@m.Id">@m.DisplayName</option>
@@ -46,63 +83,128 @@
                     </div>
                 </div>
 
-                @* ── Split editor ─────────────────────────────────────────────────────── *@
-                <label class="form-label d-block">Split</label>
-                <div class="btn-group w-100 mb-2 flex-wrap" role="group" aria-label="Split type">
-                    @foreach (var t in Enum.GetValues<SplitType>())
-                    {
-                        <input type="radio" class="btn-check" name="splitType" id="split-@t" checked="@(form.SplitType == t)"
-                               @onchange="() => form.SplitType = t" />
-                        <label class="btn btn-outline-primary btn-sm" for="split-@t">@SplitLabel(t)</label>
-                    }
+                @* ── Split ──────────────────────────────────────────────────────────── *@
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="form-label mb-0">Split</span>
+                    <div class="tf-segmented" role="radiogroup" aria-label="Split type">
+                        @foreach (var t in Enum.GetValues<SplitType>())
+                        {
+                            <button type="button" role="radio" aria-checked="@(form.SplitType == t)" class="@(form.SplitType == t ? "active" : "")"
+                                    @onclick="() => SetSplitType(t)">@SplitLabel(t)</button>
+                        }
+                    </div>
                 </div>
-                <div class="small text-body-secondary mb-2">@SplitHelp(form.SplitType)</div>
+                <div class="small tf-muted mb-2">@SplitHelp(form.SplitType)</div>
 
-                <div class="d-flex gap-2 mb-1 small">
-                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => SetAll(true)">Select all</button>
-                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => SetAll(false)">Clear</button>
-                    <span class="ms-auto text-body-secondary">@form.Rows.Count(r => r.Included) of @form.Rows.Count selected</span>
-                </div>
-                <ul class="list-group mb-2">
+                @if (form.SplitType == SplitType.Itemized)
+                {
+                    <div class="d-flex flex-column gap-2 mb-2">
+                        @for (int i = 0; i < form.Items.Count; i++)
+                        {
+                            var item = form.Items[i];
+                            var idx = i;
+                            <div class="tf-item-row">
+                                <div class="d-flex gap-2">
+                                    <input class="form-control form-control-sm" placeholder="Item, e.g. Prawn curry" maxlength="150" aria-label="Item @(idx + 1) name" @bind="item.Name" />
+                                    <InputNumber class="form-control form-control-sm tf-num" style="max-width:7.5rem" placeholder="0.00" step="0.01" min="0"
+                                                 aria-label="@($"Item {idx + 1} amount")" @bind-Value="item.Amount" />
+                                    <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Remove item @(idx + 1)" @onclick="() => form.Items.RemoveAt(idx)"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="Who shared item @(idx + 1)">
+                                    @foreach (var m in SplitMembers)
+                                    {
+                                        var on = item.MemberIds.Contains(m.Id);
+                                        <button type="button" class="tf-chip @(on ? "active" : "")" aria-pressed="@on" @onclick="() => Toggle(item, m.Id)">
+                                            @if (on) { <i class="bi bi-check2" aria-hidden="true"></i> }
+                                            @m.DisplayName
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-outline-primary btn-sm align-self-start" @onclick="AddItem"><i class="bi bi-plus-lg me-1"></i>Add item</button>
+                        @if (form.Items.Count > 0 && form.TotalAmount is > 0)
+                        {
+                            var (subtotal, extras) = SplitCalculator.ItemizedBreakdown(form.TotalAmount.Value,
+                                form.Items.Where(i => i.Amount is > 0).Select(i => new ItemInput(i.Name, i.Amount!.Value, i.MemberIds)));
+                            <div class="small tf-muted">
+                                Items <span class="tf-num">@Ui.Money(subtotal, form.CurrencyCode)</span>
+                                @if (extras > 0) { <span>· tax, tip &amp; service <span class="tf-num">@Ui.Money(extras, form.CurrencyCode)</span>, shared in proportion</span> }
+                                else if (extras < 0) { <span>· discount <span class="tf-num">@Ui.Money(-extras, form.CurrencyCode)</span>, shared in proportion</span> }
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex gap-3 mb-1 small">
+                        <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => SetAll(true)">Select all</button>
+                        <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => SetAll(false)">Clear</button>
+                        <span class="ms-auto tf-muted">@form.Rows.Count(r => r.Included) of @form.Rows.Count selected</span>
+                    </div>
+                }
+
+                @* ── Who pays what (live preview) ─────────────────────────────────────── *@
+                <ul class="tf-list border rounded mb-2">
                     @foreach (var row in form.Rows)
                     {
-                        var share = preview?.FirstOrDefault(p => p.MemberId == row.MemberId)?.ShareAmount;
-                        <li class="list-group-item d-flex align-items-center gap-2 tf-split-row @(row.Included ? "" : "opacity-50")">
-                            <input class="form-check-input mt-0" type="checkbox" id="m-@row.MemberId" @bind="row.Included" />
-                            <label class="flex-grow-1 small mb-0" for="m-@row.MemberId">@row.Name</label>
-                            @if (row.Included)
+                        var share = preview?.FirstOrDefault(p => p.MemberId == row.MemberId);
+                        var itemized = form.SplitType == SplitType.Itemized;
+                        var included = itemized ? share is not null : row.Included;
+                        <li class="tf-list-item py-2 tf-split-row @(included ? "" : "opacity-50")">
+                            @if (!itemized)
+                            {
+                                <input class="form-check-input mt-0" type="checkbox" id="m-@row.MemberId" @bind="row.Included" />
+                            }
+                            <label class="flex-grow-1 small mb-0 text-truncate" for="m-@row.MemberId">@row.Name</label>
+                            @if (row.Included && !itemized)
                             {
                                 @switch (form.SplitType)
                                 {
                                     case SplitType.Exact:
-                                        <InputNumber class="form-control form-control-sm tf-num" @bind-Value="row.Amount" step="0.01" placeholder="0.00" />
+                                        <InputNumber class="form-control form-control-sm tf-num" @bind-Value="row.Amount" step="0.01" placeholder="0.00"
+                                                     aria-label="@($"Amount for {row.Name} in {form.CurrencyCode}")" />
                                         break;
                                     case SplitType.Percentage:
                                         <div class="input-group input-group-sm" style="max-width:8.5rem">
-                                            <InputNumber class="form-control tf-num" @bind-Value="row.Percentage" step="0.01" />
+                                            <InputNumber class="form-control tf-num" @bind-Value="row.Percentage" step="0.01" aria-label="@($"Percentage for {row.Name}")" />
                                             <span class="input-group-text">%</span>
                                         </div>
                                         break;
                                     case SplitType.Shares:
                                         <div class="input-group input-group-sm" style="max-width:8.5rem">
-                                            <InputNumber class="form-control tf-num" @bind-Value="row.Units" step="0.5" />
+                                            <InputNumber class="form-control tf-num" @bind-Value="row.Units" step="0.5" aria-label="@($"Shares for {row.Name}")" />
                                             <span class="input-group-text">×</span>
                                         </div>
                                         break;
                                 }
-                                <span class="small tf-num text-end" style="min-width:6.5rem">@(share is { } s ? Ui.Amount(s) : "—")</span>
+                            }
+                            @if (included)
+                            {
+                                <span class="small text-end" style="min-width:6.5rem">
+                                    @if (share is null) { <span class="tf-muted">—</span> }
+                                    else
+                                    {
+                                        <MoneyText Value="share.ShareAmount" Currency="@Currency" ShowCurrency="false" Class="fw-semibold"
+                                                   Sub="@(IsForeign ? Ui.Money(share.OriginalShare, form.CurrencyCode) : null)" />
+                                    }
+                                </span>
                             }
                         </li>
                     }
                 </ul>
                 @if (previewError is not null && form.TotalAmount is > 0)
                 {
-                    <div class="small text-warning-emphasis mb-2"><i class="bi bi-info-circle me-1"></i>@previewError</div>
+                    <div class="small tf-warning mb-2" role="status"><i class="bi bi-info-circle me-1"></i>@previewError</div>
+                }
+                else if (preview is not null)
+                {
+                    <div class="small tf-muted mb-2">Shares add up to <span class="tf-num">@Ui.Money(preview.Sum(p => p.ShareAmount), Currency)</span>. Rounding cents go to the largest shares.</div>
                 }
 
                 <div class="mb-3">
-                    <label class="form-label">Notes</label>
-                    <textarea class="form-control" rows="2" @bind="form.Notes" maxlength="2000"></textarea>
+                    <label class="form-label" for="x-notes">Notes</label>
+                    <textarea id="x-notes" class="form-control" rows="2" @bind="form.Notes" maxlength="2000"></textarea>
                 </div>
             </fieldset>
 
@@ -110,31 +212,35 @@
             <label class="form-label">Receipts &amp; bills</label>
             @if (existingReceipts.Count > 0)
             {
-                <ul class="list-group mb-2">
+                <ul class="tf-list border rounded mb-2">
                     @for (int i = 0; i < existingReceipts.Count; i++)
                     {
                         var idx = i;
                         var r = existingReceipts[i];
-                        <li class="list-group-item d-flex align-items-center gap-2 small">
-                            <i class="bi @(r.IsPdf ? "bi-file-earmark-pdf text-danger" : "bi-file-earmark-image text-primary")"></i>
-                            <button type="button" class="btn btn-link btn-sm p-0 text-start flex-grow-1"
+                        <li class="tf-list-item py-2 small">
+                            <i class="bi @(r.IsPdf ? "bi-file-earmark-pdf tf-negative" : "bi-file-earmark-image text-primary")" aria-hidden="true"></i>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-start flex-grow-1 text-truncate"
                                     @onclick="() => OnViewReceipt.InvokeAsync((existingReceipts, idx))">@r.FileName</button>
-                            <span class="text-body-secondary">@Ui.FileSize(r.SizeBytes)</span>
+                            <span class="tf-muted">@Ui.FileSize(r.SizeBytes)</span>
                             @if (!ReadOnly && CanEditThis)
                             {
-                                <button type="button" class="btn btn-sm btn-outline-danger py-0" title="Remove" @onclick="() => RemoveReceipt(r)"><i class="bi bi-x"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0" aria-label="Remove @r.FileName" @onclick="() => RemoveReceipt(r)"><i class="bi bi-x"></i></button>
                             }
                         </li>
                     }
                 </ul>
             }
+            else if (ReadOnly || !CanEditThis)
+            {
+                <div class="small tf-muted">No receipts attached.</div>
+            }
             @if (!ReadOnly && CanEditThis)
             {
-                <InputFile class="form-control" multiple accept="image/*,application/pdf" OnChange="FilesSelected" />
-                <div class="form-text">JPEG, PNG, WEBP, HEIC or PDF up to 10 MB each. Files upload when you save.</div>
+                <InputFile class="form-control" multiple accept="image/*,application/pdf" capture="environment" OnChange="FilesSelected" aria-label="Attach receipts" />
+                <div class="form-text">Take a photo or choose files: JPEG, PNG, WEBP, HEIC or PDF up to 10 MB each. Files upload when you save.</div>
                 @foreach (var f in pendingFiles)
                 {
-                    <span class="badge text-bg-light border me-1 mt-1">@f.Name (@Ui.FileSize(f.Size))</span>
+                    <StatusPill Icon="paperclip" Text="@($"{f.Name} ({Ui.FileSize(f.Size)})")" Class="me-1 mt-1" />
                 }
             }
         }
@@ -148,10 +254,10 @@
             }
             else
             {
-                <button class="btn btn-outline-danger me-auto" @onclick="() => confirmDelete = true"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-outline-danger me-auto" aria-label="Delete expense" @onclick="() => confirmDelete = true"><i class="bi bi-trash"></i></button>
             }
         }
-        <button class="btn btn-outline-secondary" @onclick="OnClose">@(ReadOnly ? "Close" : "Cancel")</button>
+        <button class="btn btn-outline-secondary" @onclick="OnClose">@(ReadOnly || !CanEditThis ? "Close" : "Cancel")</button>
         @if (!ReadOnly && CanEditThis)
         {
             <button class="btn btn-primary" disabled="@busy" @onclick="Save">
@@ -176,6 +282,9 @@
     [Parameter] public EventCallback OnSaved { get; set; }
     [Parameter] public EventCallback<(IReadOnlyList<ReceiptDto> Receipts, int Index)> OnViewReceipt { get; set; }
 
+    private static readonly string[] CommonCurrencies =
+        ["LKR", "USD", "EUR", "GBP", "INR", "AUD", "CAD", "SGD", "MYR", "THB", "AED", "MVR", "JPY", "CNY", "CHF", "NZD"];
+
     private ExpenseForm form = new();
     private ExpenseDto? existing;
     private List<ReceiptDto> existingReceipts = [];
@@ -191,6 +300,27 @@
 
     private IReadOnlyList<SplitResult>? preview;
     private string? previewError;
+
+    private bool IsForeign => !string.Equals(form.CurrencyCode, Currency, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The amount in the event currency, as the server will compute it.</summary>
+    private decimal? BaseTotal => form.TotalAmount is > 0 && (!IsForeign || form.ExchangeRate is > 0)
+        ? IsForeign ? TripFundPro.Domain.Common.Money.Convert(form.TotalAmount.Value, form.ExchangeRate!.Value) : form.TotalAmount
+        : null;
+
+    private string CurrencyInput
+    {
+        get => form.CurrencyCode;
+        set
+        {
+            var code = (value ?? "").Trim().ToUpperInvariant();
+            form.CurrencyCode = code.Length == 0 ? Currency : code;
+            if (!IsForeign) form.ExchangeRate = null;
+        }
+    }
+
+    /// <summary>Members who can be on this expense: active ones, plus anyone already on it.</summary>
+    private IEnumerable<MemberDto> SplitMembers => Members.Where(m => m.IsActive || form.Rows.Any(r => r.MemberId == m.Id));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -214,10 +344,13 @@
                 existing = await Expenses.GetAsync(EventId, id);
                 existingReceipts = existing.Receipts.ToList();
                 var included = existing.Splits.ToDictionary(s => s.MemberId);
+                var foreign = !string.IsNullOrEmpty(existing.CurrencyCode) && existing.CurrencyCode != Currency;
                 form = new ExpenseForm
                 {
                     Title = existing.Title,
-                    TotalAmount = existing.TotalAmount,
+                    TotalAmount = foreign ? existing.OriginalAmount : existing.TotalAmount,
+                    CurrencyCode = foreign ? existing.CurrencyCode : Currency,
+                    ExchangeRate = foreign ? existing.ExchangeRate : null,
                     ExpenseDate = existing.ExpenseDate,
                     CategoryId = existing.CategoryId,
                     PayerMemberId = existing.PayerMemberId,
@@ -225,9 +358,16 @@
                     Notes = existing.Notes,
                     Rows = Members.Where(m => m.IsActive || included.ContainsKey(m.Id))
                         .Select(m => included.TryGetValue(m.Id, out var s)
-                            ? new SplitRow(m.Id, m.DisplayName) { Included = true, Amount = s.ShareAmount, Percentage = s.Percentage, Units = s.Units ?? 1 }
+                            ? new SplitRow(m.Id, m.DisplayName)
+                            {
+                                Included = true,
+                                Amount = foreign ? s.OriginalShareAmount : s.ShareAmount,
+                                Percentage = s.Percentage,
+                                Units = s.Units ?? 1,
+                            }
                             : new SplitRow(m.Id, m.DisplayName))
                         .ToList(),
+                    Items = (existing.Items ?? []).Select(i => new ItemRow { Name = i.Name, Amount = i.Amount, MemberIds = i.MemberIds.ToList() }).ToList(),
                 };
             }
             catch (Exception ex) { error = Ui.ErrorMessage(ex); }
@@ -237,6 +377,7 @@
         {
             form = new ExpenseForm
             {
+                CurrencyCode = Currency,
                 ExpenseDate = DateOnly.FromDateTime(DateTime.Today),
                 CategoryId = Categories.FirstOrDefault()?.Id ?? Guid.Empty,
                 PayerMemberId = MyMemberId ?? Members.FirstOrDefault()?.Id ?? Guid.Empty,
@@ -245,22 +386,45 @@
         }
     }
 
-    // Live preview using the same domain calculator the server uses, so what you see is what gets saved.
+    // Live preview with the same domain calculator the server uses, so what you see is what gets saved.
     // Called from the markup on every render.
     private void RecalculatePreview()
     {
         preview = null;
         previewError = null;
         if (form.TotalAmount is not > 0) return;
+        if (BaseTotal is not { } baseTotal)
+        {
+            previewError = $"Enter the exchange rate from {form.CurrencyCode} to {Currency}.";
+            return;
+        }
         try
         {
-            preview = SplitCalculator.Calculate(form.TotalAmount.Value, form.SplitType, BuildInputs());
+            preview = SplitCalculator.Calculate(form.TotalAmount.Value, baseTotal, form.SplitType, BuildInputs(), BuildItems());
         }
         catch (TripFundPro.Domain.Common.DomainException ex) { previewError = ex.Message; }
     }
 
-    private List<SplitInput> BuildInputs() => form.Rows.Where(r => r.Included)
-        .Select(r => new SplitInput(r.MemberId, r.Amount, r.Percentage, r.Units)).ToList();
+    private List<SplitInput> BuildInputs() => form.SplitType == SplitType.Itemized
+        ? []
+        : form.Rows.Where(r => r.Included).Select(r => new SplitInput(r.MemberId, r.Amount, r.Percentage, r.Units)).ToList();
+
+    private List<ItemInput>? BuildItems() => form.SplitType == SplitType.Itemized
+        ? form.Items.Select(i => new ItemInput(i.Name.Trim(), i.Amount ?? 0, i.MemberIds)).ToList()
+        : null;
+
+    private void SetSplitType(SplitType t)
+    {
+        form.SplitType = t;
+        if (t == SplitType.Itemized && form.Items.Count == 0) AddItem();
+    }
+
+    private void AddItem() => form.Items.Add(new ItemRow { MemberIds = SplitMembers.Where(m => m.IsActive).Select(m => m.Id).ToList() });
+
+    private static void Toggle(ItemRow item, Guid memberId)
+    {
+        if (!item.MemberIds.Remove(memberId)) item.MemberIds.Add(memberId);
+    }
 
     private void SetAll(bool included)
     {
@@ -284,10 +448,14 @@
         error = null;
         try
         {
+            var itemized = form.SplitType == SplitType.Itemized;
             var request = new SaveExpenseRequest(
                 form.Title, form.PayerMemberId, form.CategoryId, form.TotalAmount ?? 0, form.ExpenseDate, form.SplitType,
-                form.Rows.Where(r => r.Included).Select(r => new SplitRequest(r.MemberId, r.Amount, r.Percentage, r.Units)).ToList(),
-                form.Notes, null, existing?.RowVersion);
+                itemized ? [] : form.Rows.Where(r => r.Included).Select(r => new SplitRequest(r.MemberId, r.Amount, r.Percentage, r.Units)).ToList(),
+                form.Notes, existing is null ? form.ClientId : null, existing?.RowVersion,
+                IsForeign ? form.CurrencyCode : null,
+                IsForeign ? form.ExchangeRate : null,
+                itemized ? form.Items.Select(i => new ExpenseItemRequest(i.Name.Trim(), i.Amount ?? 0, i.MemberIds)).ToList() : null);
 
             var saved = existing is null
                 ? await Expenses.CreateAsync(EventId, request)
@@ -298,6 +466,7 @@
                 await using var stream = f.OpenReadStream(Ui.MaxReceiptBytes);
                 await ReceiptService.UploadAsync(EventId, new UploadReceiptRequest(ReceiptTarget.Expense, saved.Id, f.Name, f.ContentType, f.Size, stream));
             }
+            pendingFiles.Clear();
 
             await OnSaved.InvokeAsync();
             await OnClose.InvokeAsync();
@@ -333,29 +502,36 @@
     private static string SplitLabel(SplitType t) => t switch
     {
         SplitType.Equal => "Equally",
-        SplitType.Exact => "Exact amounts",
-        SplitType.Percentage => "Percentages",
-        _ => "Shares",
+        SplitType.Exact => "Amounts",
+        SplitType.Percentage => "%",
+        SplitType.Shares => "Shares",
+        _ => "Items",
     };
 
-    private static string SplitHelp(SplitType t) => t switch
+    private string SplitHelp(SplitType t) => t switch
     {
         SplitType.Equal => "Divide equally between the ticked people (untick anyone who didn't take part).",
-        SplitType.Exact => "Enter how much each person owes. The amounts must add up to the total.",
+        SplitType.Exact => $"Enter how much each person owes in {form.CurrencyCode}. The amounts must add up to the total.",
         SplitType.Percentage => "Enter a percentage per person. They must add up to 100%.",
-        _ => "Give each person a weight, e.g. 2 for a couple, 0.5 for a child.",
+        SplitType.Shares => "Give each person a weight, e.g. 2 for a couple, 0.5 for a child.",
+        _ => "List what was on the bill and who had each item. Tax, tip or a discount is shared in proportion.",
     };
 
     private sealed class ExpenseForm
     {
+        /// <summary>Client id, so a double tap or a retry after a dropped connection creates the expense once.</summary>
+        public Guid ClientId { get; } = Guid.CreateVersion7();
         public string Title { get; set; } = "";
         public decimal? TotalAmount { get; set; }
+        public string CurrencyCode { get; set; } = "";
+        public decimal? ExchangeRate { get; set; }
         public DateOnly ExpenseDate { get; set; }
         public Guid CategoryId { get; set; }
         public Guid PayerMemberId { get; set; }
         public SplitType SplitType { get; set; } = SplitType.Equal;
         public string? Notes { get; set; }
         public List<SplitRow> Rows { get; set; } = [];
+        public List<ItemRow> Items { get; set; } = [];
     }
 
     private sealed class SplitRow(Guid memberId, string name)
@@ -366,5 +542,12 @@
         public decimal? Amount { get; set; }
         public decimal? Percentage { get; set; }
         public decimal? Units { get; set; } = 1;
+    }
+
+    private sealed class ItemRow
+    {
+        public string Name { get; set; } = "";
+        public decimal? Amount { get; set; }
+        public List<Guid> MemberIds { get; set; } = [];
     }
 }

@@ -19,16 +19,39 @@ public sealed record SyncMemberDto(Guid Id, Guid EventId, string? UserId, string
 public sealed record SyncAdvanceDto(Guid Id, Guid EventId, Guid MemberId, Guid ReceivedByMemberId, AdvanceType Type, decimal Amount,
     PaymentMethod PaymentMethod, DateOnly Date, string? Reference, string? Notes, bool IsDeleted, ulong RowVersion);
 
-public sealed record SyncSplitDto(Guid MemberId, decimal ShareAmount, decimal? Percentage, decimal? Units, string? Notes);
+/// <param name="ShareAmount">Base currency.</param>
+/// <param name="OriginalShareAmount">The expense's own currency.</param>
+public sealed record SyncSplitDto(Guid MemberId, decimal ShareAmount, decimal? Percentage, decimal? Units, string? Notes,
+    decimal OriginalShareAmount);
 
+/// <param name="Amount">Expense currency.</param>
+public sealed record SyncExpenseItemDto(Guid Id, string Name, decimal Amount, IReadOnlyList<Guid> MemberIds, int SortOrder);
+
+/// <param name="TotalAmount">Base amount in the event currency (what balances use).</param>
+/// <param name="OriginalAmount">Amount paid, in <paramref name="CurrencyCode"/>.</param>
+/// <param name="ExchangeRate">Base units per one unit of <paramref name="CurrencyCode"/>; locked when saved.</param>
+/// <param name="Items">Line items; empty unless <paramref name="SplitType"/> is Itemized.</param>
 public sealed record SyncExpenseDto(Guid Id, Guid EventId, Guid PayerMemberId, Guid CategoryId, string Title, decimal TotalAmount,
-    DateOnly ExpenseDate, string? Notes, SplitType SplitType, IReadOnlyList<SyncSplitDto> Splits, bool IsDeleted, ulong RowVersion);
+    DateOnly ExpenseDate, string? Notes, SplitType SplitType, IReadOnlyList<SyncSplitDto> Splits, bool IsDeleted, ulong RowVersion,
+    string CurrencyCode, decimal OriginalAmount, decimal ExchangeRate, IReadOnlyList<SyncExpenseItemDto> Items);
 
-public sealed record SyncSettlementDto(Guid Id, Guid EventId, Guid FromMemberId, Guid ToMemberId, decimal Amount, bool IsSettled,
-    DateOnly? SettledDate, PaymentMethod? PaymentMethod, string? PaymentReference, string? Notes, bool IsDeleted, ulong RowVersion);
+/// <param name="Status">Only <c>Confirmed</c> settlements count toward balances.</param>
+public sealed record SyncSettlementDto(Guid Id, Guid EventId, Guid FromMemberId, Guid ToMemberId, decimal Amount, SettlementStatus Status,
+    DateOnly? SettledDate, PaymentMethod? PaymentMethod, string? PaymentReference, string? Notes, bool IsDeleted, ulong RowVersion,
+    DateTimeOffset? ConfirmedAt, string? DisputeReason);
 
 public sealed record SyncReceiptDto(Guid Id, Guid EventId, ReceiptTarget Target, Guid TargetId, string FileName, string ContentType,
     long SizeBytes, bool IsDeleted, ulong RowVersion);
+
+public sealed record SyncCategoryBudgetDto(Guid Id, Guid EventId, Guid CategoryId, decimal Amount, bool IsDeleted, ulong RowVersion);
+
+/// <summary>
+/// Where a co-member wants to be paid. Exactly one of <paramref name="UserId"/> (account-level, shown in every shared
+/// event) and <paramref name="EventMemberId"/> (a member without an account) is set.
+/// </summary>
+public sealed record SyncPaymentDetailDto(Guid Id, string? UserId, Guid? EventMemberId, PaymentDetailType Type, string Label,
+    string? AccountName, string AccountIdentifier, string? BankName, string? BranchOrSwift, string? Notes, bool HasQrCode,
+    bool IsPreferred, bool IsDeleted, ulong RowVersion);
 
 public sealed record SyncCategoryDto(Guid Id, string Name, string Icon, string? Description, string Color, int SortOrder, bool IsDeleted);
 
@@ -44,7 +67,9 @@ public sealed record SyncPullResponse(
     IReadOnlyList<SyncExpenseDto> Expenses,
     IReadOnlyList<SyncSettlementDto> Settlements,
     IReadOnlyList<SyncReceiptDto> Receipts,
-    IReadOnlyList<SyncCategoryDto> Categories);
+    IReadOnlyList<SyncCategoryDto> Categories,
+    IReadOnlyList<SyncCategoryBudgetDto> CategoryBudgets,
+    IReadOnlyList<SyncPaymentDetailDto> PaymentDetails);
 
 public interface ISyncService
 {
@@ -59,8 +84,9 @@ public interface ISyncService
 /// <para>Why rowversion instead of UpdatedAt timestamps: rowversion is database-wide, strictly increasing and immune
 /// to clock skew. The page's upper bound is <c>MIN_ACTIVE_ROWVERSION()</c>, so rows written by transactions that are
 /// still open (which may commit with a <i>lower</i> rowversion than rows already visible) are never skipped.</para>
-/// <para>Push is done through the normal REST endpoints: the client replays its outbox with client-generated ids
-/// (idempotent creates) and the last-known RowVersion (409 Conflict on stale updates).</para>
+/// <para>Push replays the client's outbox, either one REST call per entry or in batches through
+/// <c>POST /api/sync/push</c>, with client-generated ids (idempotent creates) and the last-known RowVersion
+/// (409 Conflict on stale updates).</para>
 /// </remarks>
 internal sealed class SyncService(IAppDbContextFactory dbFactory, ICurrentUser currentUser, TimeProvider clock) : ISyncService
 {
@@ -109,15 +135,17 @@ internal sealed class SyncService(IAppDbContextFactory dbFactory, ICurrentUser c
                         ((freshIds.Contains(x.EventId) && !x.IsDeleted) || x.RowVersion > from))
             .Select(x => new SyncExpenseDto(x.Id, x.EventId, x.PayerMemberId, x.CategoryId, x.Title, x.TotalAmount, x.ExpenseDate,
                 x.Notes, x.SplitType,
-                x.Splits.Select(s => new SyncSplitDto(s.MemberId, s.ShareAmount, s.Percentage, s.Units, s.Notes)).ToList(),
-                x.IsDeleted, x.RowVersion))
+                x.Splits.Select(s => new SyncSplitDto(s.MemberId, s.ShareAmount, s.Percentage, s.Units, s.Notes, s.OriginalShareAmount)).ToList(),
+                x.IsDeleted, x.RowVersion, x.CurrencyCode, x.OriginalAmount, x.ExchangeRate,
+                x.Items.OrderBy(i => i.SortOrder)
+                    .Select(i => new SyncExpenseItemDto(i.Id, i.Name, i.Amount, i.MemberIds, i.SortOrder)).ToList()))
             .ToListAsync(ct);
 
         var settlements = await db.Settlements.IgnoreQueryFilters().AsNoTracking()
             .Where(x => activeIds.Contains(x.EventId) && x.RowVersion < upper &&
                         ((freshIds.Contains(x.EventId) && !x.IsDeleted) || x.RowVersion > from))
-            .Select(x => new SyncSettlementDto(x.Id, x.EventId, x.FromMemberId, x.ToMemberId, x.Amount, x.IsSettled, x.SettledDate,
-                x.PaymentMethod, x.PaymentReference, x.Notes, x.IsDeleted, x.RowVersion))
+            .Select(x => new SyncSettlementDto(x.Id, x.EventId, x.FromMemberId, x.ToMemberId, x.Amount, x.Status, x.SettledDate,
+                x.PaymentMethod, x.PaymentReference, x.Notes, x.IsDeleted, x.RowVersion, x.ConfirmedAt, x.DisputeReason))
             .ToListAsync(ct);
 
         var receipts = await db.Receipts.IgnoreQueryFilters().AsNoTracking()
@@ -133,10 +161,50 @@ internal sealed class SyncService(IAppDbContextFactory dbFactory, ICurrentUser c
             .Select(c => new SyncCategoryDto(c.Id, c.Name, c.Icon, c.Description, c.Color, c.SortOrder, c.IsDeleted))
             .ToListAsync(ct);
 
+        var budgets = await db.CategoryBudgets.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => activeIds.Contains(x.EventId) && x.RowVersion < upper &&
+                        ((freshIds.Contains(x.EventId) && !x.IsDeleted) || x.RowVersion > from))
+            .Select(x => new SyncCategoryBudgetDto(x.Id, x.EventId, x.CategoryId, x.Amount, x.IsDeleted, x.RowVersion))
+            .ToListAsync(ct);
+
+        var paymentDetails = await PullPaymentDetailsAsync(db, activeIds, freshIds, from, upper, ct);
+
         return new SyncPullResponse(
             TokenPrefix + (upper - 1).ToString(CultureInfo.InvariantCulture),
             clock.GetUtcNow(),
-            revoked, events, members, advances, expenses, settlements, receipts, categories);
+            revoked, events, members, advances, expenses, settlements, receipts, categories, budgets, paymentDetails);
+    }
+
+    /// <summary>
+    /// Payment details are not event-scoped: an account's details show in every event its owner belongs to. The caller
+    /// sees the details of everyone in their active events. An owner who is new to the caller (a new event, or a member
+    /// just added to a shared event) is sent in full, because their older rows are below the client's cursor.
+    /// </summary>
+    private static async Task<List<SyncPaymentDetailDto>> PullPaymentDetailsAsync(
+        IAppDbContext db, List<Guid> activeIds, List<Guid> freshIds, ulong from, ulong upper, CancellationToken ct)
+    {
+        var owners = await db.EventMembers.AsNoTracking()
+            .Where(m => activeIds.Contains(m.EventId))
+            .Select(m => new { m.Id, m.EventId, m.UserId, m.RowVersion })
+            .ToListAsync(ct);
+
+        bool IsNewOwner(ulong rowVersion, Guid eventId) => freshIds.Contains(eventId) || (rowVersion > from && rowVersion < upper);
+
+        var users = owners.Where(o => o.UserId != null).Select(o => o.UserId!).Distinct().ToList();
+        var newUsers = owners.Where(o => o.UserId != null && IsNewOwner(o.RowVersion, o.EventId)).Select(o => o.UserId!).Distinct().ToList();
+        var guests = owners.Where(o => o.UserId == null).Select(o => o.Id).ToList();
+        var newGuests = owners.Where(o => o.UserId == null && IsNewOwner(o.RowVersion, o.EventId)).Select(o => o.Id).ToList();
+
+        return await db.PaymentDetails.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.RowVersion < upper &&
+                        ((p.UserId != null && users.Contains(p.UserId) &&
+                          (p.RowVersion > from || (newUsers.Contains(p.UserId) && !p.IsDeleted))) ||
+                         (p.EventMemberId != null && guests.Contains(p.EventMemberId.Value) &&
+                          (p.RowVersion > from || (newGuests.Contains(p.EventMemberId.Value) && !p.IsDeleted)))))
+            .Select(p => new SyncPaymentDetailDto(p.Id, p.UserId, p.EventMemberId, p.Type, p.Label, p.AccountName,
+                p.AccountIdentifier, p.BankName, p.BranchOrSwift, p.Notes, p.QrStorageKey != null, p.IsPreferred,
+                p.IsDeleted, p.RowVersion))
+            .ToListAsync(ct);
     }
 
     /// <summary>Unknown / malformed tokens fall back to a full download instead of failing.</summary>

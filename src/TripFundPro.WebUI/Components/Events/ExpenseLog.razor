@@ -1,27 +1,27 @@
 @inject IExpenseService Expenses
 
-<div class="card tf-card">
-    <div class="card-header">
+<div class="tf-card">
+    <div class="tf-card-body border-bottom">
         <div class="row g-2 align-items-center">
             <div class="col-12 col-md">
-                <input class="form-control form-control-sm" placeholder="Search expenses…" @bind="search" @bind:event="oninput"
-                       @bind:after="FilterChanged" />
+                <input class="form-control form-control-sm" type="search" placeholder="Search expenses…" aria-label="Search expenses"
+                       @bind="search" @bind:event="oninput" @bind:after="FilterChanged" />
             </div>
             <div class="col-6 col-md-auto">
-                <select class="form-select form-select-sm" @bind="categoryId" @bind:after="FilterChanged">
+                <select class="form-select form-select-sm" aria-label="Category" @bind="categoryId" @bind:after="FilterChanged">
                     <option value="">All categories</option>
                     @foreach (var c in Categories) { <option value="@c.Id">@c.Name</option> }
                 </select>
             </div>
             <div class="col-6 col-md-auto">
-                <select class="form-select form-select-sm" @bind="payerId" @bind:after="FilterChanged">
+                <select class="form-select form-select-sm" aria-label="Paid by" @bind="payerId" @bind:after="FilterChanged">
                     <option value="">Anyone paid</option>
                     @foreach (var m in Members) { <option value="@m.Id">@m.DisplayName</option> }
                 </select>
             </div>
             @if (CanAdd)
             {
-                <div class="col-12 col-md-auto">
+                <div class="col-12 col-md-auto d-none d-md-block">
                     <button class="btn btn-primary btn-sm w-100" @onclick="OnAdd"><i class="bi bi-plus-lg me-1"></i>Add expense</button>
                 </div>
             }
@@ -32,13 +32,25 @@
 
     @if (result is null)
     {
-        <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        <SkeletonList Rows="6" />
     }
     else
     {
-        <ExpenseRows Items="result.Items" Currency="@Currency" OnOpen="OnOpen" OnReceipts="OnReceipts" />
-        <div class="card-footer d-flex justify-content-between align-items-center small">
-            <span class="text-body-secondary">
+        @if (result.TotalCount == 0 && !Filtered)
+        {
+            <EmptyState Icon="receipt" Title="No expenses yet">
+                <Text>Add the first bill: pick who paid, how to split it, and attach the receipt.</Text>
+                <ChildContent>
+                    @if (CanAdd) { <button class="btn btn-primary btn-sm" @onclick="OnAdd"><i class="bi bi-plus-lg me-1"></i>Add expense</button> }
+                </ChildContent>
+            </EmptyState>
+        }
+        else
+        {
+            <ExpenseRows Items="result.Items" Currency="@Currency" OnOpen="OnOpen" OnReceipts="OnReceipts" EmptyTitle="No expenses match these filters" />
+        }
+        <div class="tf-card-body py-2 border-top d-flex justify-content-between align-items-center small">
+            <span class="tf-muted">
                 @result.TotalCount expense@(result.TotalCount == 1 ? "" : "s")
                 @if (result.Items.Count > 0) { <span> · page total <span class="tf-num fw-semibold">@Ui.Money(result.Items.Sum(i => i.TotalAmount), Currency)</span></span> }
             </span>
@@ -71,6 +83,8 @@
     private Guid? categoryId;
     private Guid? payerId;
     private string? error;
+
+    private bool Filtered => !string.IsNullOrWhiteSpace(search) || categoryId is not null || payerId is not null;
 
     protected override Task OnInitializedAsync() => RefreshAsync();
 

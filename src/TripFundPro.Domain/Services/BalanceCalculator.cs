@@ -31,6 +31,13 @@ public sealed record MemberBalance(
     public decimal TotalOwed => FundsHeld + ExpenseShare + SettlementsReceived;
 
     public decimal Net => TotalPaid - TotalOwed;
+
+    /// <summary>
+    /// Money the member actually put into the trip: everything paid, minus pool cash they still hold and settlements
+    /// they received. Compared with <see cref="ExpenseShare"/> (what they consumed) it explains the net:
+    /// <c>Net = NetContribution − ExpenseShare</c>.
+    /// </summary>
+    public decimal NetContribution => TotalPaid - FundsHeld - SettlementsReceived;
 }
 
 public static class BalanceCalculator

@@ -1,4 +1,6 @@
 using TripFundPro.Application.Common;
+using TripFundPro.Application.Features.Budgets;
+using TripFundPro.Application.Features.PaymentDetails;
 using TripFundPro.Application.Features.Events;
 using TripFundPro.Application.Features.Members;
 using TripFundPro.Application.Features.Settlements;
@@ -29,7 +31,35 @@ public sealed record ReportExpenseLine(
     decimal Amount,
     SplitType SplitType,
     int ParticipantCount,
-    string Participants);
+    string Participants,
+    string CurrencyCode,
+    decimal OriginalAmount,
+    decimal ExchangeRate,
+    int ItemCount = 0)
+{
+    /// <summary>True when the expense was paid in a currency other than the event's.</summary>
+    public bool IsForeign(string baseCurrency) => !string.Equals(CurrencyCode, baseCurrency, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>One member's share of one expense: the long-format table behind every balance, for audits and pivots.</summary>
+public sealed record ReportSplitLine(
+    DateOnly Date,
+    string Expense,
+    string Category,
+    string PaidBy,
+    string Member,
+    SplitType SplitType,
+    string SplitDetail,
+    string CurrencyCode,
+    decimal OriginalShare,
+    decimal Share);
+
+/// <summary>A suggested transfer with where the recipient wants to be paid.</summary>
+public sealed record ReportPaymentInstruction(
+    string FromName,
+    string ToName,
+    decimal Amount,
+    IReadOnlyList<PaymentDetailDto> RecipientDetails);
 
 public sealed record ReportAdvanceLine(
     DateOnly Date,
@@ -45,9 +75,22 @@ public sealed record ReportSettlementLine(
     string From,
     string To,
     decimal Amount,
-    bool IsSettled,
+    SettlementStatus Status,
     PaymentMethod? Method,
-    string? Reference);
+    string? Reference)
+{
+    /// <summary>True when the payment is confirmed and counts toward balances.</summary>
+    public bool IsSettled => Status == SettlementStatus.Confirmed;
+
+    /// <summary>Label for tables: Confirmed, Awaiting confirmation, Disputed or Pending.</summary>
+    public string StatusLabel => Status switch
+    {
+        SettlementStatus.Confirmed => "Confirmed",
+        SettlementStatus.Paid => "Awaiting confirmation",
+        SettlementStatus.Disputed => "Disputed",
+        _ => "Pending",
+    };
+}
 
 public sealed record EventReportModel(
     ReportHeader Header,
@@ -60,7 +103,13 @@ public sealed record EventReportModel(
     IReadOnlyList<ReportExpenseLine> Expenses,
     IReadOnlyList<ReportAdvanceLine> Advances,
     IReadOnlyList<ReportSettlementLine> Settlements,
-    IReadOnlyList<MemberDto> Members);
+    IReadOnlyList<MemberDto> Members,
+    EventAnalyticsDto Analytics,
+    IReadOnlyList<ReportSplitLine> Splits)
+{
+    /// <summary>One-sentence spending pace, for the executive summary.</summary>
+    public string PaceSummary => BudgetNarrative.Pace(Analytics.BurnRate, Header.Currency);
+}
 
 /// <summary>A participant's share of one expense, with a human-readable explanation of how it was derived.</summary>
 public sealed record StatementShareLine(
@@ -71,7 +120,10 @@ public sealed record StatementShareLine(
     decimal ExpenseTotal,
     SplitType SplitType,
     string SplitDetail,
-    decimal Share);
+    decimal Share,
+    string CurrencyCode,
+    decimal OriginalTotal,
+    decimal OriginalShare);
 
 public sealed record MemberStatementModel(
     ReportHeader Header,
@@ -83,7 +135,9 @@ public sealed record MemberStatementModel(
     IReadOnlyList<StatementShareLine> Shares,
     IReadOnlyList<ReportSettlementLine> SettlementsPaid,
     IReadOnlyList<ReportSettlementLine> SettlementsReceived,
-    IReadOnlyList<TransferDto> PendingTransfers);
+    IReadOnlyList<TransferDto> PendingTransfers,
+    IReadOnlyList<ReportSettlementLine> InFlight,
+    IReadOnlyList<ReportPaymentInstruction> HowToPay);
 
 public interface IPdfReportRenderer
 {

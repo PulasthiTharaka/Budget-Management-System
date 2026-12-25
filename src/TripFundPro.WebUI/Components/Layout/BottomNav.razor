@@ -1,0 +1,22 @@
+@* Phone navigation (< 768 px): fixed to the bottom, thumb-reachable, safe-area aware. *@
+<nav class="tf-bottomnav" aria-label="Main navigation">
+    <NavLink class="tf-bottomnav-link" href="" Match="NavLinkMatch.All">
+        <i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Events</span>
+    </NavLink>
+    <AuthorizeView>
+        <Authorized>
+            <NavLink class="tf-bottomnav-link" href="payment-details">
+                <i class="bi bi-wallet2" aria-hidden="true"></i><span>Pay details</span>
+            </NavLink>
+            <NavLink class="tf-bottomnav-link" href="Account/Manage">
+                <i class="bi bi-person-circle" aria-hidden="true"></i><span>Account</span>
+            </NavLink>
+        </Authorized>
+        <NotAuthorized>
+            <NavLink class="tf-bottomnav-link" href="Account/Login">
+                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i><span>Log in</span>
+            </NavLink>
+        </NotAuthorized>
+    </AuthorizeView>
+    <ThemeToggle Class="tf-bottomnav-link" />
+</nav>

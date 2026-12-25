@@ -1,0 +1,107 @@
+@inject IActivityService Activity
+
+@* Activity tab: newest first, grouped by day, with field-by-field changes on request. *@
+<div class="tf-card">
+    <div class="tf-card-header"><i class="bi bi-clock-history" aria-hidden="true"></i>Activity</div>
+    <ErrorAlert Message="@error" OnDismiss="() => error = null" />
+    @if (items is null)
+    {
+        <SkeletonList Rows="6" />
+    }
+    else if (items.Count == 0)
+    {
+        <EmptyState Icon="clock-history" Title="Nothing has happened yet" Class="py-4">
+            <Text>Expenses, payments, budget and member changes show up here as they happen.</Text>
+        </EmptyState>
+    }
+    else
+    {
+        @foreach (var day in items.GroupBy(i => i.Timestamp.ToLocalTime().Date))
+        {
+            <div class="tf-activity-day">@DayLabel(day.Key)</div>
+            <ul class="tf-list">
+                @foreach (var a in day)
+                {
+                    <li class="tf-list-item align-items-start">
+                        <span class="tf-activity-icon tf-activity-@a.Action.ToLowerInvariant()"><i class="bi bi-@a.Icon" aria-hidden="true"></i></span>
+                        <div class="tf-list-item-main">
+                            <div class="small">@a.Summary</div>
+                            <div class="tf-list-item-meta">
+                                @a.Actor · <time datetime="@a.Timestamp.ToString("o")">@a.Timestamp.ToLocalTime().ToString("HH:mm")</time>
+                                @if (a.Changes.Count > 0)
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" aria-expanded="@(open.Contains(a.Id))"
+                                            @onclick="() => Toggle(a.Id)">@(open.Contains(a.Id) ? "Hide changes" : $"{a.Changes.Count} change{(a.Changes.Count == 1 ? "" : "s")}")</button>
+                                }
+                            </div>
+                            @if (open.Contains(a.Id))
+                            {
+                                <dl class="tf-activity-changes">
+                                    @foreach (var c in a.Changes)
+                                    {
+                                        <dt>@c.Field</dt>
+                                        <dd>
+                                            @if (c.From is not null) { <del>@c.From</del> <i class="bi bi-arrow-right mx-1" aria-label="to"></i> }
+                                            <span>@(c.To ?? "—")</span>
+                                        </dd>
+                                    }
+                                </dl>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (nextBefore is not null)
+        {
+            <div class="tf-card-body border-top text-center">
+                <button class="btn btn-outline-secondary btn-sm" disabled="@loading" @onclick="LoadMore">
+                    @if (loading) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                    Load older activity
+                </button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+
+    private List<ActivityItemDto>? items;
+    private long? nextBefore;
+    private bool loading;
+    private string? error;
+    private readonly HashSet<long> open = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = [];
+        await Fetch(null);
+    }
+
+    private Task LoadMore() => Fetch(nextBefore);
+
+    private async Task Fetch(long? before)
+    {
+        loading = true;
+        try
+        {
+            var page = await Activity.ListAsync(EventId, new ActivityQuery(before));
+            items!.AddRange(page.Items);
+            nextBefore = page.NextBefore;
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { loading = false; }
+    }
+
+    private void Toggle(long id)
+    {
+        if (!open.Remove(id)) open.Add(id);
+    }
+
+    private static string DayLabel(DateTime d)
+    {
+        var today = DateTime.Today;
+        return d == today ? "Today" : d == today.AddDays(-1) ? "Yesterday" : Ui.Date(DateOnly.FromDateTime(d));
+    }
+}

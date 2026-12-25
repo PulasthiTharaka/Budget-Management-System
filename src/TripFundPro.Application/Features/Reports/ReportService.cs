@@ -1,5 +1,7 @@
 using TripFundPro.Application.Abstractions;
 using TripFundPro.Application.Common;
+using TripFundPro.Application.Features.Budgets;
+using TripFundPro.Application.Features.PaymentDetails;
 using TripFundPro.Application.Features.Events;
 using TripFundPro.Application.Features.Members;
 using TripFundPro.Application.Features.Settlements;
@@ -49,7 +51,17 @@ internal sealed class ReportService(
             .SelectMany(e => e.Splits.Where(s => s.MemberId == memberId).Select(s => (e, s)))
             .Select(x => new StatementShareLine(
                 x.e.ExpenseDate, x.e.Title, x.e.Category?.Name ?? "", ledger.NameOf(x.e.PayerMemberId),
-                x.e.TotalAmount, x.e.SplitType, SplitDetail(x.e, x.s), x.s.ShareAmount))
+                x.e.TotalAmount, x.e.SplitType, SplitDetail(x.e, x.s), x.s.ShareAmount,
+                x.e.CurrencyCode, x.e.OriginalAmount, x.s.OriginalShareAmount))
+            .ToList();
+
+        var transfers = ledger.TransferDtos().Where(t => t.FromMemberId == memberId || t.ToMemberId == memberId).ToList();
+
+        // Where to send money: recipients' payment details, only for the transfers this member has to make.
+        var payees = ledger.Members.Where(m => transfers.Any(t => t.FromMemberId == memberId && t.ToMemberId == m.Id)).ToList();
+        var details = payees.Count == 0 ? [] : await PaymentDetailService.LoadForMembersAsync(db, payees, ct);
+        var howToPay = transfers.Where(t => t.FromMemberId == memberId)
+            .Select(t => new ReportPaymentInstruction(t.FromName, t.ToName, t.Amount, details.GetValueOrDefault(t.ToMemberId, [])))
             .ToList();
 
         var model = new MemberStatementModel(
@@ -62,7 +74,11 @@ internal sealed class ReportService(
             shares,
             ledger.Settlements.Where(s => s.IsSettled && s.FromMemberId == memberId).Select(s => SettlementLine(s, ledger)).ToList(),
             ledger.Settlements.Where(s => s.IsSettled && s.ToMemberId == memberId).Select(s => SettlementLine(s, ledger)).ToList(),
-            ledger.TransferDtos().Where(t => t.FromMemberId == memberId || t.ToMemberId == memberId).ToList());
+            transfers,
+            ledger.Settlements
+                .Where(s => !s.IsSettled && s.Status != SettlementStatus.Pending && (s.FromMemberId == memberId || s.ToMemberId == memberId))
+                .Select(s => SettlementLine(s, ledger)).ToList(),
+            howToPay);
 
         return FileNames.Pdf(pdf.RenderMemberStatement(model),
             $"{FileNames.Slug(ctx.Event.Title)}-{FileNames.Slug(member.DisplayName)}-statement");
@@ -85,7 +101,14 @@ internal sealed class ReportService(
             ledger.Expenses.Select(e => ExpenseLine(e, ledger)).ToList(),
             ledger.Advances.Select(a => AdvanceLine(a, ledger)).ToList(),
             ledger.Settlements.Select(s => SettlementLine(s, ledger)).ToList(),
-            ledger.Members.Where(m => !m.IsDeleted).OrderByDescending(m => m.Role).ThenBy(m => m.DisplayName).Select(m => m.ToDto()).ToList());
+            ledger.Members.Where(m => !m.IsDeleted).OrderByDescending(m => m.Role).ThenBy(m => m.DisplayName).Select(m => m.ToDto()).ToList(),
+            await BudgetService.BuildAnalyticsAsync(db, ledger, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct),
+            ledger.Expenses
+                .SelectMany(e => e.Splits.Select(s => new ReportSplitLine(
+                    e.ExpenseDate, e.Title, e.Category?.Name ?? "", ledger.NameOf(e.PayerMemberId), ledger.NameOf(s.MemberId),
+                    e.SplitType, SplitDetail(e, s), e.CurrencyCode, s.OriginalShareAmount, s.ShareAmount)))
+                .OrderBy(s => s.Date).ThenBy(s => s.Expense).ThenBy(s => s.Member, StringComparer.OrdinalIgnoreCase)
+                .ToList());
     }
 
     private ReportHeader Header(Event e) => new(
@@ -95,19 +118,21 @@ internal sealed class ReportService(
     private static ReportExpenseLine ExpenseLine(Expense e, EventLedger l) => new(
         e.ExpenseDate, e.Title, e.Category?.Name ?? "", e.Category?.Color ?? "#6c757d", l.NameOf(e.PayerMemberId),
         e.TotalAmount, e.SplitType, e.Splits.Count,
-        string.Join(", ", e.Splits.Select(s => l.NameOf(s.MemberId)).Order(StringComparer.OrdinalIgnoreCase)));
+        string.Join(", ", e.Splits.Select(s => l.NameOf(s.MemberId)).Order(StringComparer.OrdinalIgnoreCase)),
+        e.CurrencyCode, e.OriginalAmount, e.ExchangeRate, e.Items.Count);
 
     private static ReportAdvanceLine AdvanceLine(Advance a, EventLedger l) => new(
         a.Date, l.NameOf(a.MemberId), l.NameOf(a.ReceivedByMemberId), a.Type, a.Amount, a.PaymentMethod, a.Reference);
 
     private static ReportSettlementLine SettlementLine(Settlement s, EventLedger l) => new(
-        s.SettledDate, l.NameOf(s.FromMemberId), l.NameOf(s.ToMemberId), s.Amount, s.IsSettled, s.PaymentMethod, s.PaymentReference);
+        s.SettledDate, l.NameOf(s.FromMemberId), l.NameOf(s.ToMemberId), s.Amount, s.Status, s.PaymentMethod, s.PaymentReference);
 
     private static string SplitDetail(Expense e, ExpenseSplit s) => e.SplitType switch
     {
         SplitType.Equal => $"Equal ÷ {e.Splits.Count}",
         SplitType.Percentage => $"{s.Percentage:0.##}%",
         SplitType.Shares => $"{s.Units:0.##} of {e.Splits.Sum(x => x.Units ?? 0):0.##} shares",
+        SplitType.Itemized => $"Itemized ({e.Items.Count(i => i.MemberIds.Contains(s.MemberId))} of {e.Items.Count} items)",
         _ => "Exact amount",
     };
 }
