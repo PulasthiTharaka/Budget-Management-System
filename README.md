@@ -1,5 +1,11 @@
 # TripFund Pro
 
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat&logo=dotnet&logoColor=white)
+![Blazor](https://img.shields.io/badge/Blazor-512BD4?style=flat&logo=blazor&logoColor=white)
+![EF Core 10](https://img.shields.io/badge/EF%20Core-10-512BD4?style=flat)
+![SQL Server](https://img.shields.io/badge/SQL%20Server-2019%2B-CC2927?style=flat)
+![Built in 2026](https://img.shields.io/badge/built%20in-2026-lightgrey?style=flat)
+
 Event & trip fund management: collect advances, log shared expenses with receipts, split them fairly (equal, selective,
 exact, percentage, weighted), and settle up with the fewest possible transfers. It comes with PDF/Excel reports, a
 responsive Blazor web app, and a REST API ready for an offline-first Flutter client.
@@ -7,6 +13,12 @@ responsive Blazor web app, and a REST API ready for an offline-first Flutter cli
 * **Stack:** .NET 10 (LTS) · ASP.NET Core Blazor (Interactive Server) · Minimal APIs + OpenAPI/Swagger · EF Core 10 +
   SQL Server · ASP.NET Core Identity (cookies + JWT) · QuestPDF · ClosedXML · Local disk / Azure Blob storage.
 * **Docs:** [Architecture, data model & algorithms](docs/ARCHITECTURE.md) · [Flutter offline sync](docs/FLUTTER_SYNC.md)
+
+## Sample report
+
+The event summary as exported to PDF, using sample data:
+
+<img src="docs/screenshots/report-summary.png" width="620" alt="Event financial summary with spending by category, member balances and suggested settlements">
 
 ## Projects
 
