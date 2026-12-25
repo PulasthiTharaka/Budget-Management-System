@@ -52,13 +52,7 @@ internal sealed class ReceiptService(
 
         await EnsureCanAttachAsync(db, ctx, request.Target, request.TargetId, ct);
 
-        // Buffer (max 10 MB) so the signature can be inspected on non-seekable streams (e.g. Blazor InputFile).
-        using var buffer = new MemoryStream();
-        await request.Content.CopyToAsync(buffer, ct);
-        if (buffer.Length > MaxFileBytes) throw new DomainException("The file is too large.");
-        if (!SignatureMatches(buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 16)), request.ContentType))
-            throw new DomainException("The file content does not match its type.");
-        buffer.Position = 0;
+        using var buffer = await FileSignatures.BufferAndVerifyAsync(request.Content, request.ContentType, MaxFileBytes, ct);
 
         var receipt = new ReceiptAttachment
         {
@@ -132,16 +126,6 @@ internal sealed class ReceiptService(
         if (!ctx.IsOrganizer && (ctx.MemberId is null || !owners.Contains(ctx.MemberId.Value)))
             throw new ForbiddenException("You can only attach receipts to your own entries.");
     }
-
-    private static bool SignatureMatches(ReadOnlySpan<byte> head, string contentType) => contentType.ToLowerInvariant() switch
-    {
-        "image/jpeg" => head.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]),
-        "image/png" => head.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
-        "application/pdf" => head.StartsWith("%PDF-"u8),
-        "image/webp" => head.Length >= 12 && head[..4].SequenceEqual("RIFF"u8) && head[8..12].SequenceEqual("WEBP"u8),
-        "image/heic" => head.Length >= 12 && head[4..8].SequenceEqual("ftyp"u8),
-        _ => false,
-    };
 
     private static string SanitizeFileName(string fileName, string extension)
     {

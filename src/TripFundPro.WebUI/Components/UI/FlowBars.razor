@@ -1,0 +1,46 @@
+@using TripFundPro.Application.Features.Budgets
+@* Contribution vs consumption: two bars per member on one shared scale, with the net on the right. *@
+@if (Members.Count == 0)
+{
+    <EmptyState Icon="people" Title="No members yet" Class="py-4" />
+}
+else
+{
+    <div class="tf-chart-legend mb-2">
+        <span><span class="tf-swatch" style="background:var(--tf-chart-1)"></span>Contributed</span>
+        <span><span class="tf-swatch" style="background:var(--tf-chart-2)"></span>Consumed</span>
+    </div>
+    <ul class="tf-list">
+        @foreach (var m in Members)
+        {
+            <li class="d-flex align-items-center gap-3 py-2">
+                <Avatar Name="@m.DisplayName" Size="sm" />
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex justify-content-between small">
+                        <span class="text-truncate fw-medium">@m.DisplayName@(m.IsActive ? "" : " (inactive)")</span>
+                        <MoneyText Value="m.Net" Currency="@Currency" Signed="true" ShowCurrency="false" Class="fw-semibold" />
+                    </div>
+                    <div class="tf-bar tf-bar-sm mt-1" title="Contributed @Ui.Money(m.Contributed, Currency)">
+                        <span style="width:@Pct(Math.Max(m.Contributed, 0)); background:var(--tf-chart-1)"></span>
+                    </div>
+                    <div class="tf-bar tf-bar-sm mt-1" title="Consumed @Ui.Money(m.Consumed, Currency)">
+                        <span style="width:@Pct(m.Consumed); background:var(--tf-chart-2)"></span>
+                    </div>
+                </div>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MemberFlowDto> Members { get; set; } = [];
+    [Parameter] public string Currency { get; set; } = "";
+
+    private decimal max;
+
+    protected override void OnParametersSet() =>
+        max = Members.Count == 0 ? 0 : Members.Max(m => Math.Max(Math.Max(m.Contributed, 0), m.Consumed));
+
+    private string Pct(decimal v) =>
+        $"{(max == 0 ? 0 : Math.Clamp(v / max * 100, 0, 100)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+}

@@ -1,39 +1,37 @@
-@* The minimal settlement plan ("who pays whom"). *@
-<div class="card tf-card">
-    <div class="card-header d-flex justify-content-between">
-        <span>Who pays whom</span>
-        <span class="small text-body-secondary fw-normal">@Transfers.Count transfer@(Transfers.Count == 1 ? "" : "s")</span>
+@* The minimal settlement plan ("who pays whom"). Transfers that involve the current user come first. *@
+<div class="tf-card">
+    <div class="tf-card-header">
+        <i class="bi bi-arrow-left-right" aria-hidden="true"></i>Who pays whom
+        <span class="ms-auto small tf-muted fw-normal">@Transfers.Count transfer@(Transfers.Count == 1 ? "" : "s")</span>
     </div>
     @if (Transfers.Count == 0)
     {
-        <div class="card-body text-center text-success py-4">
-            <i class="bi bi-check2-circle fs-3"></i>
-            <div>Everyone is settled up.</div>
-        </div>
+        <EmptyState Icon="check2-circle" Title="Everyone is settled up" Class="py-4" />
     }
     else
     {
-        <ul class="list-group list-group-flush">
-            @foreach (var t in Transfers)
+        <ul class="tf-list">
+            @foreach (var t in Transfers.OrderByDescending(t => t.FromMemberId == MyMemberId || t.ToMemberId == MyMemberId).Take(Max))
             {
-                var mine = t.FromMemberId == MyMemberId || t.ToMemberId == MyMemberId;
-                <li class="list-group-item d-flex align-items-center gap-2 @(mine ? "bg-primary-subtle" : "")">
-                    <span class="tf-avatar" title="@t.FromName">@Ui.Initials(t.FromName)</span>
-                    <div class="flex-grow-1 small">
-                        <span class="fw-semibold">@t.FromName</span>
-                        <i class="bi bi-arrow-right mx-1 text-body-secondary"></i>
-                        <span class="fw-semibold">@t.ToName</span>
+                var iPay = t.FromMemberId == MyMemberId;
+                var iGet = t.ToMemberId == MyMemberId;
+                <li class="tf-list-item @(iPay || iGet ? "tf-list-item-mine" : "")">
+                    <Avatar Name="@t.FromName" Size="sm" />
+                    <div class="tf-list-item-main small">
+                        <span class="fw-semibold">@(iPay ? "You" : t.FromName)</span>
+                        <i class="bi bi-arrow-right mx-1 tf-muted" aria-label="pays"></i>
+                        <span class="fw-semibold">@(iGet ? "you" : t.ToName)</span>
                     </div>
-                    <span class="fw-semibold tf-num">@Ui.Money(t.Amount, Currency)</span>
-                    @if (CanRecord && OnRecord.HasDelegate)
-                    {
-                        <button class="btn btn-sm btn-outline-success" title="Record this payment" @onclick="() => OnRecord.InvokeAsync(t)">
-                            <i class="bi bi-check2"></i>
-                        </button>
-                    }
+                    <MoneyText Value="t.Amount" Currency="@Currency" ShowCurrency="false" Class="fw-semibold" />
                 </li>
             }
         </ul>
+        @if (Transfers.Count > Max || OnOpen.HasDelegate)
+        {
+            <div class="tf-card-body py-2 border-top text-end">
+                <button class="btn btn-link btn-sm p-0" @onclick="OnOpen">Open settle up <i class="bi bi-arrow-right"></i></button>
+            </div>
+        }
     }
 </div>
 
@@ -41,6 +39,6 @@
     [Parameter, EditorRequired] public IReadOnlyList<TransferDto> Transfers { get; set; } = [];
     [Parameter, EditorRequired] public string Currency { get; set; } = "";
     [Parameter] public Guid? MyMemberId { get; set; }
-    [Parameter] public bool CanRecord { get; set; }
-    [Parameter] public EventCallback<TransferDto> OnRecord { get; set; }
+    [Parameter] public int Max { get; set; } = int.MaxValue;
+    [Parameter] public EventCallback OnOpen { get; set; }
 }

@@ -1,0 +1,15 @@
+@page "/payment-details"
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+<PageTitle>Payment details · TripFund Pro</PageTitle>
+
+<PageHeader Eyebrow="Account" Title="My payment details">
+    <Subtitle>Where people should send you money. Members of your events see these on the settle-up screen; nobody else can.</Subtitle>
+</PageHeader>
+
+<div class="row">
+    <div class="col-lg-8 col-xl-7">
+        <PaymentDetailsEditor />
+    </div>
+</div>

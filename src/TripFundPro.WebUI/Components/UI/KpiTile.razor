@@ -1,0 +1,27 @@
+@* A headline number with a label and an optional note. Tone colours the value. *@
+<div class="tf-kpi tf-tone-@Tones.Css(Tone) @Class">
+    <div class="tf-kpi-label">
+        @if (!string.IsNullOrEmpty(Icon))
+        {
+            <i class="bi bi-@Icon" aria-hidden="true"></i>
+        }
+        @Label
+    </div>
+    <div class="tf-kpi-value">@(ValueContent ?? (RenderFragment)(b => b.AddContent(0, Value)))</div>
+    @if (Note is not null)
+    {
+        <div class="tf-kpi-note">@Note</div>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public RenderFragment? ValueContent { get; set; }
+    [Parameter] public RenderFragment? Note { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public Tone Tone { get; set; } = Tone.Neutral;
+    [Parameter] public string? Class { get; set; }
+}

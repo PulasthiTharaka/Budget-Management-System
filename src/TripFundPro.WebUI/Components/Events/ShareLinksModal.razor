@@ -1,0 +1,167 @@
+@inject IShareLinkService ShareLinks
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* Organizer: read-only public links. Anyone with a link sees totals, balances, the expense list and who pays whom,
+   but no emails, phone numbers, receipts or payment details. *@
+<Modal Visible="Visible" Title="Share a read-only view" OnClose="Close">
+    <ChildContent>
+        <ErrorAlert Message="@error" OnDismiss="() => error = null" />
+
+        @if (created is not null)
+        {
+            <div class="tf-pace tf-pace-positive mb-3">
+                <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                <div class="min-w-0 flex-grow-1">
+                    <div class="fw-semibold mb-1">Link created. Copy it now: it won't be shown again.</div>
+                    <div class="input-group input-group-sm">
+                        <input class="form-control tf-mono" readonly value="@createdUrl" aria-label="Share link" />
+                        <button class="btn btn-primary" @onclick="Copy"><i class="bi @(copied ? "bi-check2" : "bi-copy") me-1"></i>@(copied ? "Copied" : "Copy")</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <p class="small tf-muted">
+            People with the link see totals, balances, the expense list and who pays whom. They don't see contact details,
+            receipts or payment details, and can't change anything.
+        </p>
+
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-sm-6">
+                <label class="form-label" for="sl-label">Label</label>
+                <input id="sl-label" class="form-control" @bind="label" maxlength="100" placeholder="e.g. Family WhatsApp group" />
+            </div>
+            <div class="col-7 col-sm-3">
+                <label class="form-label" for="sl-exp">Expires</label>
+                <select id="sl-exp" class="form-select" @bind="expiresInDays">
+                    <option value="7">7 days</option>
+                    <option value="30">30 days</option>
+                    <option value="90">90 days</option>
+                    <option value="365">1 year</option>
+                </select>
+            </div>
+            <div class="col-5 col-sm-3">
+                <button class="btn btn-primary w-100" disabled="@busy" @onclick="Create"><i class="bi bi-plus-lg me-1"></i>Create</button>
+            </div>
+        </div>
+
+        <h3 class="h6">Links</h3>
+        @if (links is null)
+        {
+            <SkeletonList Rows="2" />
+        }
+        else if (links.Count == 0)
+        {
+            <div class="small tf-muted">No links yet.</div>
+        }
+        else
+        {
+            <ul class="tf-list border rounded">
+                @foreach (var l in links.OrderByDescending(l => l.IsActive).ThenByDescending(l => l.CreatedAt))
+                {
+                    <li class="tf-list-item @(l.IsActive ? "" : "opacity-50")">
+                        <div class="tf-list-item-main">
+                            <div class="tf-list-item-title small">@(l.Label ?? "Untitled link")</div>
+                            <div class="tf-list-item-meta">
+                                @if (l.RevokedAt is not null) { <span>Revoked</span> }
+                                else if (!l.IsActive) { <span>Expired</span> }
+                                else if (l.ExpiresAt is { } exp) { <span>Expires @Ui.Date(DateOnly.FromDateTime(exp.LocalDateTime))</span> }
+                                else { <span>No expiry</span> }
+                                · @l.AccessCount view@(l.AccessCount == 1 ? "" : "s")
+                                @if (l.LastAccessedAt is { } last) { <span> · last @Ui.ShortDate(DateOnly.FromDateTime(last.LocalDateTime))</span> }
+                            </div>
+                        </div>
+                        @if (l.IsActive)
+                        {
+                            <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => Revoke(l)">Revoke</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-outline-secondary" @onclick="Close">Done</button>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private IReadOnlyList<ShareLinkDto>? links;
+    private CreatedShareLinkDto? created;
+    private string? createdUrl;
+    private string? label;
+    private int expiresInDays = 30;
+    private bool busy;
+    private bool copied;
+    private bool wasVisible;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Visible && !wasVisible)
+        {
+            created = null;
+            createdUrl = null;
+            error = null;
+            await Load();
+        }
+        wasVisible = Visible;
+    }
+
+    private async Task Load()
+    {
+        try { links = await ShareLinks.ListAsync(EventId); }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); links = []; }
+    }
+
+    private async Task Create()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            created = await ShareLinks.CreateAsync(EventId, new CreateShareLinkRequest(string.IsNullOrWhiteSpace(label) ? null : label.Trim(), expiresInDays));
+            createdUrl = Nav.ToAbsoluteUri($"s/{Uri.EscapeDataString(created.Token)}").ToString();
+            copied = false;
+            label = null;
+            await Load();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Revoke(ShareLinkDto l)
+    {
+        busy = true;
+        try
+        {
+            await ShareLinks.RevokeAsync(EventId, l.Id);
+            await Load();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Copy()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", createdUrl);
+            copied = true;
+        }
+        catch (JSException) { copied = false; }
+    }
+
+    private async Task Close()
+    {
+        // The token is only kept in memory while the dialog is open.
+        created = null;
+        createdUrl = null;
+        await OnClose.InvokeAsync();
+    }
+}

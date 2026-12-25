@@ -1,3 +1,4 @@
+﻿using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Identity;
@@ -43,6 +44,18 @@ builder.Services.AddTripFundIdentityCore().AddSignInManager();
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
+// ── Rate limiting ─────────────────────────────────────────────────────────────────────────────────
+// The public share page (/s/{token}) is anonymous. It renders statically, so every lookup is an HTTP request and
+// this per-IP limit (the same "public" policy as the API) makes guessing tokens pointless.
+var publicPerMinute = builder.Configuration.GetValue("RateLimits:PublicPerMinute", 60);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("public", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = publicPerMinute, Window = TimeSpan.FromMinutes(1) }));
+});
+
 var app = builder.Build();
 
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
@@ -61,6 +74,7 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
+app.UseRateLimiter();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

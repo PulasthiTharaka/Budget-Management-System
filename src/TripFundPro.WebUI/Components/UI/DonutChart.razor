@@ -1,0 +1,101 @@
+@using System.Globalization
+@* Ring chart with a legend. Small slices beyond MaxSlices are grouped into "Other". *@
+<div class="d-flex align-items-center gap-3 flex-wrap @Class">
+    <svg class="tf-chart flex-shrink-0" viewBox="0 0 120 120" style="width:@(Size)px" role="img" aria-label="@AriaLabel">
+        @if (total <= 0)
+        {
+            <circle cx="60" cy="60" r="@F(Mid)" class="tf-chart-track" stroke-width="@F(Thick)" />
+        }
+        else
+        {
+            @foreach (var s in segments)
+            {
+                if (s.Full)
+                {
+                    <circle cx="60" cy="60" r="@F(Mid)" fill="none" stroke="@s.Color" stroke-width="@F(Thick)"><title>@s.Title</title></circle>
+                }
+                else
+                {
+                    <path d="@s.Path" fill="@s.Color" stroke="var(--tf-surface)" stroke-width="1.5"><title>@s.Title</title></path>
+                }
+            }
+        }
+        @CenterMarkup
+    </svg>
+    @if (ShowLegend)
+    {
+        <ul class="list-unstyled mb-0 small flex-grow-1" style="min-width:9rem">
+            @foreach (var s in segments)
+            {
+                <li class="d-flex align-items-center gap-2 py-1">
+                    <span class="tf-swatch flex-shrink-0" style="display:inline-block;width:.65rem;height:.65rem;border-radius:2px;background:@s.Color"></span>
+                    <span class="flex-grow-1 text-truncate">@s.Label</span>
+                    <span class="tf-muted tf-num">@s.Percent.ToString("0", CultureInfo.InvariantCulture)%</span>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private const double R = 58, Ri = 38, Mid = (R + Ri) / 2, Thick = R - Ri;
+
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSlice> Slices { get; set; } = [];
+    [Parameter] public int Size { get; set; } = 150;
+    [Parameter] public int MaxSlices { get; set; } = 6;
+    [Parameter] public bool ShowLegend { get; set; } = true;
+    [Parameter] public string? CenterValue { get; set; }
+    [Parameter] public string? CenterLabel { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Breakdown chart";
+    [Parameter] public string? Class { get; set; }
+
+    private sealed record Segment(string Label, string Color, decimal Percent, string Path, bool Full, string Title);
+
+    private decimal total;
+    private List<Segment> segments = [];
+
+    protected override void OnParametersSet()
+    {
+        var positive = Slices.Where(s => s.Value > 0).OrderByDescending(s => s.Value).ToList();
+        var shown = positive.Take(MaxSlices).Select((s, i) => s with { Color = s.Color ?? Tones.ChartColor(i) }).ToList();
+        if (positive.Count > MaxSlices)
+            shown.Add(new ChartSlice("Other", positive.Skip(MaxSlices).Sum(s => s.Value), "var(--tf-text-subtle)"));
+
+        total = shown.Sum(s => s.Value);
+        segments = [];
+        double angle = -90;
+        foreach (var s in shown)
+        {
+            double sweep = total == 0 ? 0 : (double)(s.Value / total) * 360;
+            var pct = total == 0 ? 0 : s.Value / total * 100;
+            var title = $"{s.Label}: {pct.ToString("0.#", CultureInfo.InvariantCulture)}%";
+            segments.Add(new Segment(s.Label, s.Color!, pct, sweep >= 359.99 ? "" : Arc(angle, sweep), sweep >= 359.99, title));
+            angle += sweep;
+        }
+    }
+
+    private static string Arc(double startDeg, double sweepDeg)
+    {
+        double a0 = startDeg * Math.PI / 180, a1 = (startDeg + sweepDeg) * Math.PI / 180;
+        int large = sweepDeg > 180 ? 1 : 0;
+        (double X, double Y) P(double r, double a) => (60 + r * Math.Cos(a), 60 + r * Math.Sin(a));
+        var (ox0, oy0) = P(R, a0); var (ox1, oy1) = P(R, a1); var (ix1, iy1) = P(Ri, a1); var (ix0, iy0) = P(Ri, a0);
+        return $"M{F(ox0)},{F(oy0)} A{F(R)},{F(R)} 0 {large} 1 {F(ox1)},{F(oy1)} L{F(ix1)},{F(iy1)} A{F(Ri)},{F(Ri)} 0 {large} 0 {F(ix0)},{F(iy0)} Z";
+    }
+
+    // Razor reserves <text> inside code blocks, so the SVG labels are emitted as encoded markup.
+    private MarkupString CenterMarkup
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            if (CenterValue is not null)
+                sb.Append($"<text x=\"60\" y=\"{(CenterLabel is null ? 64 : 60)}\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"var(--tf-text)\" class=\"tf-donut-center\">{System.Net.WebUtility.HtmlEncode(CenterValue)}</text>");
+            if (CenterLabel is not null)
+                sb.Append($"<text x=\"60\" y=\"75\" text-anchor=\"middle\" font-size=\"8.5\" fill=\"var(--tf-text-muted)\">{System.Net.WebUtility.HtmlEncode(CenterLabel)}</text>");
+            return new MarkupString(sb.ToString());
+        }
+    }
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

@@ -14,8 +14,11 @@ public class ExpenseSplit
     public Guid MemberId { get; set; }
     public EventMember? Member { get; set; }
 
-    /// <summary>Final calculated amount this member owes for the expense.</summary>
+    /// <summary>Final calculated amount this member owes for the expense, in the event's base currency.</summary>
     public decimal ShareAmount { get; set; }
+
+    /// <summary>The same share in the expense's own currency. Equals <see cref="ShareAmount"/> for base-currency expenses.</summary>
+    public decimal OriginalShareAmount { get; set; }
 
     /// <summary>Input percentage (Percentage split only).</summary>
     public decimal? Percentage { get; set; }

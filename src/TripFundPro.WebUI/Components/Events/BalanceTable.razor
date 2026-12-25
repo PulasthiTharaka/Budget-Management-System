@@ -1,12 +1,12 @@
 @* Balance breakdown: what each member put in vs. what they consumed, and the resulting net. *@
-<div class="card tf-card h-100">
-    <div class="card-header d-flex justify-content-between">
-        <span>Balance breakdown</span>
-        <span class="small text-body-secondary fw-normal">+ gets back · − owes</span>
+<div class="tf-card h-100">
+    <div class="tf-card-header">
+        <i class="bi bi-people" aria-hidden="true"></i>Balance breakdown
+        <span class="ms-auto small tf-muted fw-normal">+ gets back · − owes</span>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead class="tf-table-head">
                 <tr>
                     <th>Member</th>
                     <th class="text-end d-none d-md-table-cell" title="Advances paid into the fund">Advances</th>
@@ -21,13 +21,13 @@
             <tbody>
                 @foreach (var b in Balances)
                 {
-                    <tr class="@(b.MemberId == MyMemberId ? "table-primary" : "")">
+                    <tr class="@(b.MemberId == MyMemberId ? "tf-row-mine" : "")">
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="tf-avatar">@Ui.Initials(b.DisplayName)</span>
+                                <Avatar Name="@b.DisplayName" Size="sm" />
                                 <span>
                                     @b.DisplayName
-                                    @if (!b.IsActive) { <span class="badge text-bg-light border ms-1">inactive</span> }
+                                    @if (!b.IsActive) { <StatusPill Text="inactive" Class="ms-1" /> }
                                 </span>
                             </div>
                         </td>
@@ -36,15 +36,15 @@
                         <td class="text-end tf-num d-none d-sm-table-cell">@Ui.Amount(b.ExpenseShare)</td>
                         <td class="text-end tf-num d-none d-lg-table-cell">@Ui.Amount(b.FundsHeld)</td>
                         <td class="text-end tf-num d-none d-lg-table-cell">@Ui.Amount(b.SettlementsPaid - b.SettlementsReceived)</td>
-                        <td class="text-end tf-num fw-semibold @Ui.NetClass(b.Net)">@(b.Net > 0 ? "+" : "")@Ui.Amount(b.Net)</td>
+                        <td class="text-end"><MoneyText Value="b.Net" Currency="@Currency" Signed="true" ShowCurrency="false" Class="fw-semibold" /></td>
                         <td class="text-end">
-                            <a class="btn btn-sm btn-link p-0" title="Statement PDF" target="_blank"
+                            <a class="btn btn-sm btn-link p-0" title="Statement PDF for @b.DisplayName" aria-label="Statement PDF for @b.DisplayName" target="_blank"
                                href="files/events/@EventId/reports/members/@b.MemberId/statement.pdf"><i class="bi bi-file-earmark-text"></i></a>
                         </td>
                     </tr>
                 }
             </tbody>
-            <tfoot class="table-light fw-semibold">
+            <tfoot class="tf-table-head fw-semibold">
                 <tr>
                     <td>Total (@Currency)</td>
                     <td class="text-end tf-num d-none d-md-table-cell">@Ui.Amount(Balances.Sum(b => b.AdvancesPaid))</td>

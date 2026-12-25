@@ -1,0 +1,220 @@
+@inject IPaymentDetailService PaymentDetails
+
+@* Lists and edits payout methods: the signed-in user's own (no EventId), or, for organizers, those of a member
+   without an account (EventId + MemberId). *@
+
+<ErrorAlert Message="@error" OnDismiss="() => error = null" />
+
+@if (items is null)
+{
+    <SkeletonList Rows="2" />
+}
+else
+{
+    @if (items.Count == 0)
+    {
+        <EmptyState Icon="wallet2" Title="No payment details yet">
+            <Text>Add a bank account, UPI ID or wallet number so people know where to send money when they settle up.</Text>
+            <ChildContent><button class="btn btn-primary btn-sm" @onclick="() => Open(null)"><i class="bi bi-plus-lg me-1"></i>Add payment details</button></ChildContent>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-2">
+            @foreach (var d in items.OrderByDescending(d => d.IsPreferred).ThenBy(d => d.Label))
+            {
+                <PaymentDetailView Detail="d">
+                    <Actions>
+                        <div class="d-flex flex-column gap-1">
+                            <button class="btn btn-sm btn-outline-secondary" aria-label="Edit @d.Label" @onclick="() => Open(d)"><i class="bi bi-pencil"></i></button>
+                            @if (confirmDelete == d.Id)
+                            {
+                                <button class="btn btn-sm btn-danger" disabled="@busy" @onclick="() => Delete(d)">Delete?</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-outline-danger" aria-label="Delete @d.Label" @onclick="() => confirmDelete = d.Id"><i class="bi bi-trash"></i></button>
+                            }
+                        </div>
+                    </Actions>
+                </PaymentDetailView>
+            }
+        </div>
+        @if (items.Count < MaxDetails)
+        {
+            <button class="btn btn-outline-primary btn-sm mt-3" @onclick="() => Open(null)"><i class="bi bi-plus-lg me-1"></i>Add another</button>
+        }
+    }
+}
+
+<Modal Visible="showForm" Title="@(editing is null ? "Add payment details" : "Edit payment details")" OnClose="() => showForm = false">
+    <ChildContent>
+        <ErrorAlert Message="@formError" />
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label" for="pd-type">Type</label>
+                <select id="pd-type" class="form-select" @bind="form.Type">
+                    @foreach (var t in Enum.GetValues<PaymentDetailType>()) { <option value="@t">@PaymentDetailView.TypeName(t)</option> }
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label" for="pd-label">Label</label>
+                <input id="pd-label" class="form-control" @bind="form.Label" maxlength="60" placeholder="e.g. Salary account" />
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="pd-id">@PaymentDetailView.IdentifierName(form.Type)</label>
+            <input id="pd-id" class="form-control tf-mono" @bind="form.AccountIdentifier" maxlength="100" autocomplete="off" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="pd-name">Account holder name</label>
+            <input id="pd-name" class="form-control" @bind="form.AccountName" maxlength="100" />
+        </div>
+        @if (form.Type is PaymentDetailType.BankAccount or PaymentDetailType.Iban)
+        {
+            <div class="row g-2 mb-3">
+                <div class="col-sm-6">
+                    <label class="form-label" for="pd-bank">Bank</label>
+                    <input id="pd-bank" class="form-control" @bind="form.BankName" maxlength="100" />
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label" for="pd-branch">Branch / SWIFT</label>
+                    <input id="pd-branch" class="form-control" @bind="form.BranchOrSwift" maxlength="100" />
+                </div>
+            </div>
+        }
+        <div class="mb-3">
+            <label class="form-label" for="pd-notes">Notes</label>
+            <input id="pd-notes" class="form-control" @bind="form.Notes" maxlength="300" placeholder="Optional, e.g. add your name as the reference" />
+        </div>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="pd-pref" @bind="form.IsPreferred" />
+            <label class="form-check-label" for="pd-pref">Preferred (shown first)</label>
+        </div>
+        <label class="form-label" for="pd-qr">QR code</label>
+        <InputFile id="pd-qr" class="form-control" accept="image/png,image/jpeg,image/webp" OnChange="QrSelected" />
+        <div class="form-text">Optional. PNG, JPEG or WEBP up to 2 MB.@(editing?.HasQrCode == true ? " Choosing a file replaces the current QR code." : "")</div>
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-outline-secondary" @onclick="() => showForm = false">Cancel</button>
+        <button class="btn btn-primary" disabled="@busy" @onclick="Save">
+            @if (busy) { <span class="spinner-border spinner-border-sm me-1"></span> }
+            Save
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    /// <summary>Set both to edit an account-less member's details as an organizer.</summary>
+    [Parameter] public Guid? EventId { get; set; }
+    [Parameter] public Guid? MemberId { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private const int MaxDetails = 10;
+    private const long MaxQrBytes = 2 * 1024 * 1024;
+    private static readonly string[] QrTypes = ["image/png", "image/jpeg", "image/webp"];
+
+    private IReadOnlyList<PaymentDetailDto>? items;
+    private PaymentDetailDto? editing;
+    private DetailForm form = new();
+    private IBrowserFile? qr;
+    private bool showForm;
+    private bool busy;
+    private Guid? confirmDelete;
+    private string? error;
+    private string? formError;
+
+    private bool ForMember => EventId is not null && MemberId is not null;
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            items = ForMember
+                ? (await PaymentDetails.ListForEventAsync(EventId!.Value)).FirstOrDefault(m => m.MemberId == MemberId)?.Details ?? []
+                : await PaymentDetails.ListMineAsync();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); items = []; }
+    }
+
+    private void Open(PaymentDetailDto? d)
+    {
+        formError = null;
+        qr = null;
+        editing = d;
+        form = d is null
+            ? new DetailForm { IsPreferred = items is { Count: 0 } }
+            : new DetailForm
+            {
+                Type = d.Type, Label = d.Label, AccountIdentifier = d.AccountIdentifier, AccountName = d.AccountName,
+                BankName = d.BankName, BranchOrSwift = d.BranchOrSwift, Notes = d.Notes, IsPreferred = d.IsPreferred,
+            };
+        showForm = true;
+    }
+
+    private void QrSelected(InputFileChangeEventArgs e)
+    {
+        formError = null;
+        qr = null;
+        if (e.File.Size > MaxQrBytes) { formError = "The QR image must be 2 MB or smaller."; return; }
+        if (!QrTypes.Contains(e.File.ContentType)) { formError = "Use a PNG, JPEG or WEBP image for the QR code."; return; }
+        qr = e.File;
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        formError = null;
+        try
+        {
+            var request = new SavePaymentDetailRequest(form.Type, form.Label.Trim(), form.AccountIdentifier.Trim(),
+                Blank(form.AccountName), Blank(form.BankName), Blank(form.BranchOrSwift), Blank(form.Notes), form.IsPreferred,
+                editing is null ? form.ClientId : null, editing?.RowVersion);
+            var saved = ForMember
+                ? await PaymentDetails.SaveForMemberAsync(EventId!.Value, MemberId!.Value, editing?.Id, request)
+                : await PaymentDetails.SaveMineAsync(editing?.Id, request);
+            if (qr is not null)
+            {
+                await using var stream = qr.OpenReadStream(MaxQrBytes);
+                await PaymentDetails.UploadQrCodeAsync(saved.Id, new UploadQrCodeRequest(qr.ContentType, qr.Size, stream));
+            }
+            showForm = false;
+            await Load();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Delete(PaymentDetailDto d)
+    {
+        busy = true;
+        try
+        {
+            if (ForMember) await PaymentDetails.DeleteForMemberAsync(EventId!.Value, MemberId!.Value, d.Id);
+            else await PaymentDetails.DeleteMineAsync(d.Id);
+            confirmDelete = null;
+            await Load();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex) { error = Ui.ErrorMessage(ex); }
+        finally { busy = false; }
+    }
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private sealed class DetailForm
+    {
+        public Guid ClientId { get; } = Guid.CreateVersion7();
+        public PaymentDetailType Type { get; set; } = PaymentDetailType.BankAccount;
+        public string Label { get; set; } = "";
+        public string AccountIdentifier { get; set; } = "";
+        public string? AccountName { get; set; }
+        public string? BankName { get; set; }
+        public string? BranchOrSwift { get; set; }
+        public string? Notes { get; set; }
+        public bool IsPreferred { get; set; }
+    }
+}

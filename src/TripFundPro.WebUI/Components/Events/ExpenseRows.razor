@@ -1,45 +1,49 @@
-@* Expense rows: a table on tablets/desktop, stacked cards on phones. *@
+@* Expense rows: a table on tablets/desktop, stacked rows on phones. Foreign-currency bills show the original
+   amount under the converted one. Each row opens the expense; keyboard users reach it through the title button. *@
 @if (Items.Count == 0)
 {
-    <div class="text-center text-body-secondary py-4 small">No expenses to show.</div>
+    <EmptyState Icon="receipt" Title="@EmptyTitle" Class="py-4" />
 }
 else
 {
     <div class="table-responsive d-none d-md-block">
         <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead class="tf-table-head">
                 <tr>
-                    <th>Date</th>
-                    <th>Expense</th>
-                    <th>Paid by</th>
-                    @if (!Compact) { <th>Split</th> }
-                    <th class="text-end">Amount</th>
-                    <th class="text-center" style="width:3rem"><i class="bi bi-paperclip" title="Receipts"></i></th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Expense</th>
+                    <th scope="col">Paid by</th>
+                    @if (!Compact) { <th scope="col">Split</th> }
+                    <th scope="col" class="text-end">Amount</th>
+                    <th scope="col" class="text-center" style="width:3.5rem"><i class="bi bi-paperclip" aria-label="Receipts"></i></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var e in Items)
                 {
                     <tr class="cursor-pointer" @onclick="() => OnOpen.InvokeAsync(e.Id)">
-                        <td class="text-nowrap">@Ui.ShortDate(e.ExpenseDate)</td>
+                        <td class="text-nowrap tf-muted">@Ui.ShortDate(e.ExpenseDate)</td>
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="tf-cat-icon" style="background:@e.CategoryColor"><i class="bi bi-@e.CategoryIcon"></i></span>
-                                <div>
-                                    <div class="fw-semibold">@e.Title</div>
-                                    <div class="text-body-secondary">@e.CategoryName</div>
+                                <span class="tf-cat-icon" style="background:@e.CategoryColor"><i class="bi bi-@e.CategoryIcon" aria-hidden="true"></i></span>
+                                <div class="min-w-0">
+                                    <button type="button" class="btn btn-link p-0 fw-semibold text-body text-start text-decoration-none" @onclick:stopPropagation="true"
+                                            @onclick="() => OnOpen.InvokeAsync(e.Id)">@e.Title</button>
+                                    <div class="tf-muted">@e.CategoryName</div>
                                 </div>
                             </div>
                         </td>
-                        <td>@e.PayerName</td>
-                        @if (!Compact) { <td class="text-body-secondary">@e.SplitType · @e.ParticipantCount</td> }
-                        <td class="text-end fw-semibold tf-num">@Ui.Money(e.TotalAmount, Currency)</td>
+                        <td><Avatar Name="@e.PayerName" Size="sm" Class="me-1" />@e.PayerName</td>
+                        @if (!Compact) { <td class="tf-muted">@SplitName(e.SplitType) · @e.ParticipantCount</td> }
+                        <td class="text-end">
+                            <MoneyText Value="e.TotalAmount" Currency="@Currency" ShowCurrency="false" Class="fw-semibold" Sub="@Foreign(e)" />
+                        </td>
                         <td class="text-center">
                             @if (e.ReceiptCount > 0)
                             {
-                                <button class="btn btn-sm btn-outline-secondary py-0" title="View receipts"
+                                <button class="btn btn-sm btn-outline-secondary py-0" aria-label="View @e.ReceiptCount receipt@(e.ReceiptCount == 1 ? "" : "s") for @e.Title"
                                         @onclick="() => OnReceipts.InvokeAsync(e.Id)" @onclick:stopPropagation="true">
-                                    <i class="bi bi-image"></i> @e.ReceiptCount
+                                    <i class="bi bi-image" aria-hidden="true"></i> @e.ReceiptCount
                                 </button>
                             }
                         </td>
@@ -49,24 +53,24 @@ else
         </table>
     </div>
 
-    <ul class="list-group list-group-flush d-md-none">
+    <ul class="tf-list d-md-none">
         @foreach (var e in Items)
         {
-            <li class="list-group-item d-flex align-items-center gap-2 cursor-pointer" @onclick="() => OnOpen.InvokeAsync(e.Id)">
-                <span class="tf-cat-icon" style="background:@e.CategoryColor"><i class="bi bi-@e.CategoryIcon"></i></span>
-                <div class="flex-grow-1 small">
-                    <div class="fw-semibold">@e.Title</div>
-                    <div class="text-body-secondary">@Ui.ShortDate(e.ExpenseDate) · @e.PayerName · @e.ParticipantCount people</div>
-                </div>
-                <div class="text-end">
-                    <div class="fw-semibold tf-num small">@Ui.Money(e.TotalAmount, Currency)</div>
-                    @if (e.ReceiptCount > 0)
-                    {
-                        <button class="btn btn-link btn-sm p-0" @onclick="() => OnReceipts.InvokeAsync(e.Id)" @onclick:stopPropagation="true">
-                            <i class="bi bi-image"></i> @e.ReceiptCount
-                        </button>
-                    }
-                </div>
+            <li class="tf-list-item p-0">
+                <button type="button" class="tf-row-button" @onclick="() => OnOpen.InvokeAsync(e.Id)">
+                    <span class="tf-cat-icon" style="background:@e.CategoryColor"><i class="bi bi-@e.CategoryIcon" aria-hidden="true"></i></span>
+                    <span class="tf-list-item-main small">
+                        <span class="tf-list-item-title d-block">@e.Title</span>
+                        <span class="tf-list-item-meta d-block">@Ui.ShortDate(e.ExpenseDate) · @e.PayerName · @e.ParticipantCount people</span>
+                    </span>
+                    <MoneyText Value="e.TotalAmount" Currency="@Currency" ShowCurrency="false" Class="fw-semibold small text-end" Sub="@Foreign(e)" />
+                </button>
+                @if (e.ReceiptCount > 0)
+                {
+                    <button class="btn btn-link btn-sm px-2" aria-label="View receipts for @e.Title" @onclick="() => OnReceipts.InvokeAsync(e.Id)">
+                        <i class="bi bi-image" aria-hidden="true"></i>
+                    </button>
+                }
             </li>
         }
     </ul>
@@ -76,6 +80,19 @@ else
     [Parameter, EditorRequired] public IReadOnlyList<ExpenseListItemDto> Items { get; set; } = [];
     [Parameter, EditorRequired] public string Currency { get; set; } = "";
     [Parameter] public bool Compact { get; set; }
+    [Parameter] public string EmptyTitle { get; set; } = "No expenses to show";
     [Parameter] public EventCallback<Guid?> OnOpen { get; set; }
     [Parameter] public EventCallback<Guid> OnReceipts { get; set; }
+
+    private string? Foreign(ExpenseListItemDto e) =>
+        !string.IsNullOrEmpty(e.CurrencyCode) && e.CurrencyCode != Currency ? Ui.Money(e.OriginalAmount, e.CurrencyCode) : null;
+
+    public static string SplitName(SplitType t) => t switch
+    {
+        SplitType.Equal => "Equal",
+        SplitType.Exact => "Exact",
+        SplitType.Percentage => "Percent",
+        SplitType.Shares => "Shares",
+        _ => "Items",
+    };
 }

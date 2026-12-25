@@ -1,0 +1,15 @@
+<span class="tf-avatar-stack" aria-label="@string.Join(", ", Names)">
+    @foreach (var name in Names.Take(Max))
+    {
+        <Avatar Name="@name" Size="sm" />
+    }
+    @if (Names.Count > Max)
+    {
+        <span class="tf-avatar tf-avatar-sm" title="@string.Join(", ", Names.Skip(Max))">+@(Names.Count - Max)</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Names { get; set; } = [];
+    [Parameter] public int Max { get; set; } = 4;
+}

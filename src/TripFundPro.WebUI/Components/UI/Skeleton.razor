@@ -1,0 +1,29 @@
+@* Loading placeholder shaped like the content it stands in for. Hidden from screen readers; pair it with a
+   visually hidden "Loading…" (SkeletonCard does). *@
+@switch (Kind)
+{
+    case SkeletonKind.Text:
+        @for (int i = 0; i < Lines; i++)
+        {
+            <span class="tf-skeleton tf-skeleton-text" aria-hidden="true" style="width:@(i == Lines - 1 && Lines > 1 ? "60%" : Width)"></span>
+        }
+        break;
+    case SkeletonKind.Title:
+        <span class="tf-skeleton tf-skeleton-title" aria-hidden="true" style="width:@Width"></span>
+        break;
+    case SkeletonKind.Circle:
+        <span class="tf-skeleton tf-skeleton-circle d-inline-block" aria-hidden="true" style="width:@Height; height:@Height"></span>
+        break;
+    default:
+        <span class="tf-skeleton tf-skeleton-block" aria-hidden="true" style="width:@Width; @(Height is null ? "" : $"height:{Height}")"></span>
+        break;
+}
+
+@code {
+    public enum SkeletonKind { Text, Title, Circle, Block }
+
+    [Parameter] public SkeletonKind Kind { get; set; } = SkeletonKind.Text;
+    [Parameter] public int Lines { get; set; } = 1;
+    [Parameter] public string Width { get; set; } = "100%";
+    [Parameter] public string? Height { get; set; }
+}

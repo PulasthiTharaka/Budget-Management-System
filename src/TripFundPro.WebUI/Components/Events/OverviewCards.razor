@@ -1,62 +1,116 @@
+@* Overview tab: headline numbers, the spending pace, the trend and where the money went. *@
 @{
     var d = Dashboard;
     var cur = d.Event.Currency;
     var me = d.Balances.FirstOrDefault(b => b.MemberId == d.Event.MyMemberId);
-    var pct = d.BudgetUsedPercent is { } p ? (int)Math.Min(100, p) : 0;
+    var burn = Analytics?.BurnRate;
+    var budgets = Analytics?.Budgets;
 }
 
-<div class="row row-cols-2 row-cols-lg-4 g-3">
-    <div class="col">
-        <div class="card tf-kpi h-100"><div class="card-body">
-            <div class="tf-kpi-label">Total spent</div>
-            <div class="tf-kpi-value">@Ui.Money(d.TotalSpent, cur)</div>
-            @if (d.Event.Budget is { } budget)
-            {
-                <div class="tf-bar mt-2"><span style="width:@(pct)%; background:@(d.RemainingBudget < 0 ? "#b42318" : "#1f4e8c")"></span></div>
-                <div class="small text-body-secondary mt-1">
-                    @(d.BudgetUsedPercent?.ToString("0.#"))% of @Ui.Money(budget, cur)
-                </div>
-            }
-            else
-            {
-                <div class="small text-body-secondary mt-1">@d.ExpenseCount expenses · no budget set</div>
-            }
-        </div></div>
+<div class="row g-3">
+    <div class="col-6 col-xl-3">
+        <KpiTile Label="Total spent" Icon="cash-stack" Value="@Ui.Money(d.TotalSpent, cur)" Tone="Tone.Brand">
+            <Note>@d.ExpenseCount expense@(d.ExpenseCount == 1 ? "" : "s")</Note>
+            <ChildContent>
+                @if (budgets?.TotalBudget is { } cap)
+                {
+                    <ProgressBar Percent="budgets.TotalPercentUsed ?? 0" Health="budgets.TotalHealth" Size="sm" Class="mt-2" Label="Budget used" />
+                    <div class="d-flex justify-content-between align-items-center mt-1 small">
+                        <HealthPill Health="budgets.TotalHealth" />
+                        <span class="tf-muted tf-num">@((budgets.TotalPercentUsed ?? 0).ToString("0.#"))% of @Ui.Amount(cap)</span>
+                    </div>
+                }
+            </ChildContent>
+        </KpiTile>
     </div>
-    <div class="col">
-        <div class="card tf-kpi h-100"><div class="card-body">
-            <div class="tf-kpi-label">Advances collected</div>
-            <div class="tf-kpi-value">@Ui.Money(d.TotalCollected, cur)</div>
-            <div class="small text-body-secondary mt-1">
-                @(d.TotalCollected >= d.TotalSpent ? "Covers all spending so far" : $"{Ui.Money(d.TotalSpent - d.TotalCollected, cur)} paid out of pocket")
+    <div class="col-6 col-xl-3">
+        <KpiTile Label="Advances collected" Icon="piggy-bank" Value="@Ui.Money(d.TotalCollected, cur)">
+            <Note>@(d.TotalCollected >= d.TotalSpent ? "Covers all spending so far" : $"{Ui.Money(d.TotalSpent - d.TotalCollected, cur)} paid out of pocket")</Note>
+        </KpiTile>
+    </div>
+    <div class="col-6 col-xl-3">
+        <KpiTile Label="Daily average" Icon="calendar3" Value="@(burn is null ? "—" : Ui.Money(burn.DailyAverage, cur))">
+            <Note>
+                @if (burn is null) { <span>Not enough data yet</span> }
+                else if (burn.DaysOfRunway is { } runway && burn.RunsOutOn is { } outOn) { <span>Budget lasts ~@runway.ToString("0") more days (@Ui.ShortDate(outOn))</span> }
+                else { <span>over @burn.ElapsedDays day@(burn.ElapsedDays == 1 ? "" : "s")</span> }
+            </Note>
+        </KpiTile>
+    </div>
+    <div class="col-6 col-xl-3">
+        @if (me is null)
+        {
+            <KpiTile Label="Your balance" Icon="person" Value="—"><Note>You are not a member of this event</Note></KpiTile>
+        }
+        else
+        {
+            <KpiTile Label="Your balance" Icon="person" Tone="Tones.ForNet(me.Net)">
+                <ValueContent><MoneyText Value="me.Net" Currency="@cur" Signed="true" /></ValueContent>
+                <Note>@(me.Net > 0 ? "The group owes you" : me.Net < 0 ? "You owe the group" : "You are settled")</Note>
+                <ChildContent>
+                    @if (me.Net != 0 && OnSettleUp.HasDelegate)
+                    {
+                        <button class="btn btn-link btn-sm p-0 mt-1" @onclick="OnSettleUp">Settle up <i class="bi bi-arrow-right"></i></button>
+                    }
+                </ChildContent>
+            </KpiTile>
+        }
+    </div>
+</div>
+
+@if (burn is not null && d.TotalSpent > 0)
+{
+    var tone = burn.Budget is null ? "info" : burn.OnTrack ? "positive" : "warning";
+    <div class="tf-pace tf-pace-@tone mt-3" role="status">
+        <i class="bi @(burn.Budget is null ? "bi-info-circle" : burn.OnTrack ? "bi-check2-circle" : "bi-exclamation-triangle")" aria-hidden="true"></i>
+        <div>@BudgetNarrative.Pace(burn, cur)</div>
+    </div>
+}
+
+<div class="row g-3 mt-0">
+    <div class="col-lg-7">
+        <div class="tf-card h-100">
+            <div class="tf-card-header"><i class="bi bi-graph-up" aria-hidden="true"></i>Spending over time</div>
+            <div class="tf-card-body">
+                @if (Analytics is null)
+                {
+                    <Skeleton Kind="Skeleton.SkeletonKind.Block" Height="11rem" />
+                }
+                else
+                {
+                    <TrendChart Days="Analytics.DailySpend" Budget="Analytics.Budgets.TotalBudget" Currency="@cur" />
+                }
             </div>
-        </div></div>
+        </div>
     </div>
-    <div class="col">
-        <div class="card tf-kpi h-100"><div class="card-body">
-            <div class="tf-kpi-label">Average per member</div>
-            <div class="tf-kpi-value">@Ui.Money(d.AverageSharePerMember, cur)</div>
-            <div class="small text-body-secondary mt-1">@d.ActiveMemberCount active members</div>
-        </div></div>
-    </div>
-    <div class="col">
-        <div class="card tf-kpi h-100"><div class="card-body">
-            <div class="tf-kpi-label">Your balance</div>
-            @if (me is null)
-            {
-                <div class="tf-kpi-value text-body-secondary">—</div>
-            }
-            else
-            {
-                <div class="tf-kpi-value @Ui.NetClass(me.Net)">@(me.Net > 0 ? "+" : "")@Ui.Amount(me.Net)</div>
-                <div class="small text-body-secondary mt-1">
-                    @(me.Net > 0 ? "You get money back" : me.Net < 0 ? "You owe the group" : "You are settled")
-                </div>
-            }
-        </div></div>
+    <div class="col-lg-5">
+        <div class="tf-card h-100">
+            <div class="tf-card-header"><i class="bi bi-pie-chart" aria-hidden="true"></i>Where the money went</div>
+            <div class="tf-card-body">
+                @if (d.Categories.Count == 0)
+                {
+                    <EmptyState Icon="pie-chart" Title="Nothing spent yet" Class="py-3" />
+                }
+                else
+                {
+                    <DonutChart Slices="d.Categories.Select(c => new ChartSlice(c.Name, c.Amount, c.Color)).ToList()"
+                                CenterValue="@Compact(d.TotalSpent)" CenterLabel="@($"{cur} spent")" AriaLabel="Spending by category" />
+                }
+            </div>
+        </div>
     </div>
 </div>
 
 @code {
     [Parameter, EditorRequired] public EventDashboardDto Dashboard { get; set; } = default!;
+    [Parameter] public EventAnalyticsDto? Analytics { get; set; }
+    [Parameter] public EventCallback OnSettleUp { get; set; }
+
+    /// <summary>63500.5 → "63.5k", for the small space in the middle of the donut.</summary>
+    private static string Compact(decimal v) => v switch
+    {
+        >= 1_000_000 => (v / 1_000_000).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "M",
+        >= 10_000 => (v / 1_000).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "k",
+        _ => v.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture),
+    };
 }

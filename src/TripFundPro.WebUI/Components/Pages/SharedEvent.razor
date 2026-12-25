@@ -1,0 +1,175 @@
+@page "/s/{Token}"
+@layout PublicLayout
+@attribute [AllowAnonymous]
+@attribute [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("public")]
+@inject IPublicEventService PublicEvents
+
+@* Anonymous, read-only view of an event through a share link. Rendered statically (no interactive circuit), so
+   each view is one rate-limited HTTP request. Unknown, expired and revoked links all look the same. *@
+
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+</HeadContent>
+
+@if (evt is null)
+{
+    <PageTitle>Link not available · TripFund Pro</PageTitle>
+    <div class="tf-card mt-4">
+        <EmptyState Icon="link-45deg" Title="This link isn't available">
+            <Text>It may have expired or been switched off by the organizer. Ask them for a new link.</Text>
+        </EmptyState>
+    </div>
+}
+else
+{
+    var cur = evt.Currency;
+    var b = evt.Budgets;
+
+    <PageTitle>@evt.Title · TripFund Pro</PageTitle>
+
+    <PageHeader Title="@evt.Title" Eyebrow="Shared trip summary">
+        <Subtitle>
+            <span class="d-inline-flex flex-wrap gap-2 align-items-center">
+                <span><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>@Ui.DateRange(evt.StartDate, evt.EndDate)</span>
+                <StatusPill Tone="Tones.For(evt.Status)" Text="@evt.Status.ToString()" />
+                <span class="small">Updated @evt.GeneratedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+            </span>
+            @if (!string.IsNullOrWhiteSpace(evt.Description)) { <span class="d-block mt-2">@evt.Description</span> }
+        </Subtitle>
+    </PageHeader>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3"><KpiTile Label="Total spent" Icon="cash-stack" Value="@Ui.Money(evt.TotalSpent, cur)" Tone="Tone.Brand"><Note>@evt.Expenses.Count expenses</Note></KpiTile></div>
+        <div class="col-6 col-lg-3"><KpiTile Label="Advances collected" Icon="piggy-bank" Value="@Ui.Money(evt.TotalCollected, cur)" /></div>
+        <div class="col-6 col-lg-3">
+            <KpiTile Label="Budget" Icon="bullseye" Value="@(b.TotalBudget is { } budgetTotal ? Ui.Money(budgetTotal, cur) : "Not set")">
+                <ChildContent>
+                    @if (b.TotalBudget is not null)
+                    {
+                        <ProgressBar Percent="b.TotalPercentUsed ?? 0" Health="b.TotalHealth" Size="sm" Class="mt-2" Label="Budget used" />
+                        <div class="mt-2"><HealthPill Health="b.TotalHealth" /></div>
+                    }
+                </ChildContent>
+            </KpiTile>
+        </div>
+        <div class="col-6 col-lg-3"><KpiTile Label="Members" Icon="people" Value="@evt.Balances.Count.ToString()" /></div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="tf-card h-100">
+                <div class="tf-card-header"><i class="bi bi-pie-chart" aria-hidden="true"></i>Where the money went</div>
+                <div class="tf-card-body">
+                    @if (b.Categories.All(c => c.Spent == 0))
+                    {
+                        <EmptyState Icon="pie-chart" Title="Nothing spent yet" Class="py-3" />
+                    }
+                    else
+                    {
+                        <DonutChart Slices="b.Categories.Select(c => new ChartSlice(c.Name, c.Spent, c.Color)).ToList()" AriaLabel="Spending by category" />
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="tf-card h-100">
+                <div class="tf-card-header"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Who pays whom</div>
+                @if (evt.SuggestedTransfers.Count == 0)
+                {
+                    <EmptyState Icon="check2-circle" Title="Everyone is settled up" Class="py-4" />
+                }
+                else
+                {
+                    <ul class="tf-list">
+                        @foreach (var t in evt.SuggestedTransfers)
+                        {
+                            <li class="tf-list-item">
+                                <Avatar Name="@t.From" Size="sm" />
+                                <div class="tf-list-item-main small"><span class="fw-semibold">@t.From</span> <i class="bi bi-arrow-right mx-1 tf-muted" aria-label="pays"></i> <span class="fw-semibold">@t.To</span></div>
+                                <MoneyText Value="t.Amount" Currency="@cur" Class="fw-semibold" />
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="tf-card">
+                <div class="tf-card-header"><i class="bi bi-people" aria-hidden="true"></i>Balances <span class="ms-auto small tf-muted fw-normal">+ gets back · − owes</span></div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0 small">
+                        <thead class="tf-table-head"><tr><th>Member</th><th class="text-end">Contributed</th><th class="text-end">Consumed</th><th class="text-end">Net</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in evt.Balances)
+                            {
+                                <tr>
+                                    <td><Avatar Name="@m.DisplayName" Size="sm" Class="me-2" />@m.DisplayName</td>
+                                    <td class="text-end tf-num">@Ui.Amount(m.Contributed)</td>
+                                    <td class="text-end tf-num">@Ui.Amount(m.Consumed)</td>
+                                    <td class="text-end"><MoneyText Value="m.Net" Currency="@cur" Signed="true" ShowCurrency="false" Class="fw-semibold" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="tf-card">
+                <div class="tf-card-header"><i class="bi bi-receipt" aria-hidden="true"></i>Expenses</div>
+                @if (evt.Expenses.Count == 0)
+                {
+                    <EmptyState Icon="receipt" Title="No expenses yet" Class="py-4" />
+                }
+                else
+                {
+                    <ul class="tf-list">
+                        @foreach (var e in evt.Expenses)
+                        {
+                            <li class="tf-list-item">
+                                <span class="tf-cat-icon" style="background:@e.CategoryColor" title="@e.Category"><i class="bi bi-@e.CategoryIcon" aria-hidden="true"></i></span>
+                                <div class="tf-list-item-main">
+                                    <div class="tf-list-item-title">@e.Title</div>
+                                    <div class="tf-list-item-meta">@Ui.ShortDate(e.Date) · paid by @e.PaidBy · split @e.ParticipantCount way@(e.ParticipantCount == 1 ? "" : "s")</div>
+                                </div>
+                                <MoneyText Value="e.Amount" Currency="@cur" ShowCurrency="false" Class="fw-semibold"
+                                           Sub="@(e.CurrencyCode != cur && !string.IsNullOrEmpty(e.CurrencyCode) ? Ui.Money(e.OriginalAmount, e.CurrencyCode) : null)" />
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (evt.LinkExpiresAt is { } exp)
+    {
+        <p class="small tf-muted text-center mt-4 mb-0">This link works until @exp.ToLocalTime().ToString("dd MMM yyyy").</p>
+    }
+}
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private PublicEventDto? evt;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            evt = await PublicEvents.GetAsync(Token);
+        }
+        catch (TripFundPro.Application.Common.NotFoundException)
+        {
+            // Unknown, expired and revoked links all get the same friendly page. The status stays 200 on purpose: in .NET 10
+            // a 404 set here makes Blazor skip rendering this page in favour of the generic not-found page. The API
+            // (GET /api/public/events/{token}) returns a real 404 for machine clients.
+            evt = null;
+        }
+        if (HttpContext is not null) HttpContext.Response.Headers.CacheControl = "no-store";
+    }
+}

@@ -1,0 +1,25 @@
+@* Title block at the top of a page: optional eyebrow, title, subtitle and right-aligned actions. *@
+<header class="tf-page-header">
+    <div class="min-w-0">
+        @if (!string.IsNullOrEmpty(Eyebrow))
+        {
+            <div class="tf-eyebrow">@Eyebrow</div>
+        }
+        <h1 tabindex="-1">@Title</h1>
+        @if (Subtitle is not null)
+        {
+            <p class="tf-subtitle">@Subtitle</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="tf-page-actions">@Actions</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Eyebrow { get; set; }
+    [Parameter] public RenderFragment? Subtitle { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

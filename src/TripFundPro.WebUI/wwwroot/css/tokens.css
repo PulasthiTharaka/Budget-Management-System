@@ -1,0 +1,243 @@
+/* ════════════════════════════════════════════════════════════════════════════════════════════
+   TripFund Pro design tokens
+   One source of truth for colour, type, spacing, radius and elevation. Components use the
+   --tf-* tokens; Bootstrap's --bs-* variables are mapped onto them so stock Bootstrap classes
+   (buttons, forms, tables, alerts) follow the same theme. Dark mode is Bootstrap 5.3's native
+   [data-bs-theme="dark"], set on <html> by js/theme.js before first paint.
+   ════════════════════════════════════════════════════════════════════════════════════════════ */
+
+:root,
+[data-bs-theme="light"] {
+    /* Brand */
+    --tf-brand: #1f4e8c;
+    --tf-brand-hover: #193f72;
+    --tf-brand-strong: #14325c;
+    --tf-brand-soft: #e8eef8;
+    --tf-brand-contrast: #ffffff;
+    --tf-accent: #e6a817;
+
+    /* Surfaces & text */
+    --tf-bg: #f5f7fa;
+    --tf-surface: #ffffff;
+    --tf-surface-2: #f8f9fb;
+    --tf-surface-3: #eef0f3;
+    --tf-border: #e4e7ec;
+    --tf-border-strong: #d0d5dd;
+    --tf-text: #101828;
+    --tf-text-muted: #667085;
+    --tf-text-subtle: #98a2b3;
+
+    /* Semantic: money in / out, budget health (text shade + fill shade + soft background) */
+    --tf-positive: #1d7a46;
+    --tf-positive-fill: #12b76a;
+    --tf-positive-soft: #ecfdf3;
+    --tf-warning: #b54708;
+    --tf-warning-fill: #f79009;
+    --tf-warning-soft: #fffaeb;
+    --tf-negative: #b42318;
+    --tf-negative-fill: #d92d20;
+    --tf-negative-soft: #fef3f2;
+    --tf-info: #175cd3;
+    --tf-info-soft: #eff8ff;
+
+    /* Charts: categorical series that stay distinct in both themes */
+    --tf-chart-1: #1f4e8c;
+    --tf-chart-2: #e6a817;
+    --tf-chart-3: #1d9a8a;
+    --tf-chart-4: #eb6834;
+    --tf-chart-5: #5a3fc0;
+    --tf-chart-6: #c2185b;
+    --tf-chart-grid: #eaecf0;
+    --tf-chart-track: #eef0f3;
+
+    /* Elevation */
+    --tf-shadow-sm: 0 1px 2px rgba(16, 24, 40, .06);
+    --tf-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .1);
+    --tf-shadow-lg: 0 8px 24px rgba(16, 24, 40, .12);
+
+    /* Skeleton shimmer */
+    --tf-skeleton: #eaecf0;
+    --tf-skeleton-shine: #f5f6f8;
+}
+
+[data-bs-theme="dark"] {
+    --tf-brand: #6d9fe0;
+    --tf-brand-hover: #8ab3e8;
+    --tf-brand-strong: #0d2138;
+    --tf-brand-soft: #1a2a40;
+    --tf-brand-contrast: #0b1220;
+    --tf-accent: #f2c14e;
+
+    --tf-bg: #0b1220;
+    --tf-surface: #121a2b;
+    --tf-surface-2: #172135;
+    --tf-surface-3: #1e2a40;
+    --tf-border: #26324a;
+    --tf-border-strong: #33415c;
+    --tf-text: #e6eaf2;
+    --tf-text-muted: #98a4ba;
+    --tf-text-subtle: #6b7891;
+
+    --tf-positive: #4ade80;
+    --tf-positive-fill: #22c55e;
+    --tf-positive-soft: #10291c;
+    --tf-warning: #fbbf24;
+    --tf-warning-fill: #f59e0b;
+    --tf-warning-soft: #2e2410;
+    --tf-negative: #f87171;
+    --tf-negative-fill: #ef4444;
+    --tf-negative-soft: #331717;
+    --tf-info: #60a5fa;
+    --tf-info-soft: #13233d;
+
+    --tf-chart-1: #6d9fe0;
+    --tf-chart-2: #f2c14e;
+    --tf-chart-3: #3cc4b2;
+    --tf-chart-4: #f38a5c;
+    --tf-chart-5: #9b85f0;
+    --tf-chart-6: #ec6a9c;
+    --tf-chart-grid: #222d43;
+    --tf-chart-track: #1e2a40;
+
+    --tf-shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+    --tf-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+    --tf-shadow-lg: 0 10px 28px rgba(0, 0, 0, .55);
+
+    --tf-skeleton: #1e2a40;
+    --tf-skeleton-shine: #26344f;
+}
+
+:root {
+    /* Type */
+    --tf-font: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --tf-font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    --tf-text-xs: .75rem;
+    --tf-text-sm: .8125rem;
+    --tf-text-base: .9375rem;
+    --tf-text-lg: 1.125rem;
+    --tf-text-xl: 1.375rem;
+    --tf-text-2xl: 1.75rem;
+
+    /* Spacing (4 px grid) */
+    --tf-space-1: .25rem;
+    --tf-space-2: .5rem;
+    --tf-space-3: .75rem;
+    --tf-space-4: 1rem;
+    --tf-space-5: 1.5rem;
+    --tf-space-6: 2rem;
+
+    /* Shape */
+    --tf-radius-sm: .375rem;
+    --tf-radius: .625rem;
+    --tf-radius-lg: .875rem;
+    --tf-radius-pill: 999px;
+
+    /* Layout */
+    --tf-sidebar-width: 248px;
+    --tf-topbar-height: 3.5rem;
+    --tf-bottomnav-height: 4rem;
+    --tf-content-max: 1280px;
+
+    /* Motion */
+    --tf-ease: cubic-bezier(.2, .8, .2, 1);
+    --tf-duration: .16s;
+}
+
+/* ── Bootstrap mapped onto the tokens ─────────────────────────────────────────────────────── */
+:root,
+[data-bs-theme="light"],
+[data-bs-theme="dark"] {
+    --bs-body-font-family: var(--tf-font);
+    --bs-body-font-size: var(--tf-text-base);
+    --bs-body-bg: var(--tf-bg);
+    --bs-body-color: var(--tf-text);
+    --bs-secondary-color: var(--tf-text-muted);
+    --bs-tertiary-color: var(--tf-text-subtle);
+    --bs-secondary-bg: var(--tf-surface-3);
+    --bs-tertiary-bg: var(--tf-surface-2);
+    --bs-border-color: var(--tf-border);
+    --bs-border-radius: var(--tf-radius);
+    --bs-border-radius-sm: var(--tf-radius-sm);
+    --bs-border-radius-lg: var(--tf-radius-lg);
+    --bs-link-color: var(--tf-brand);
+    --bs-link-color-rgb: 31, 78, 140;
+    --bs-link-hover-color: var(--tf-brand-hover);
+    --bs-emphasis-color: var(--tf-text);
+    --bs-success: var(--tf-positive);
+    --bs-danger: var(--tf-negative);
+    --bs-warning: var(--tf-warning);
+    --bs-success-text-emphasis: var(--tf-positive);
+    --bs-danger-text-emphasis: var(--tf-negative);
+    --bs-warning-text-emphasis: var(--tf-warning);
+    --bs-success-bg-subtle: var(--tf-positive-soft);
+    --bs-danger-bg-subtle: var(--tf-negative-soft);
+    --bs-warning-bg-subtle: var(--tf-warning-soft);
+    --bs-primary-bg-subtle: var(--tf-brand-soft);
+    --bs-focus-ring-color: color-mix(in srgb, var(--tf-brand) 35%, transparent);
+}
+
+[data-bs-theme="dark"] {
+    --bs-link-color-rgb: 109, 159, 224;
+    color-scheme: dark;
+}
+
+.card,
+.modal-content,
+.dropdown-menu,
+.list-group {
+    --bs-card-bg: var(--tf-surface);
+    --bs-modal-bg: var(--tf-surface);
+    --bs-dropdown-bg: var(--tf-surface);
+    --bs-list-group-bg: var(--tf-surface);
+    --bs-card-border-color: var(--tf-border);
+    --bs-modal-border-color: var(--tf-border);
+    --bs-list-group-border-color: var(--tf-border);
+}
+
+.table {
+    --bs-table-bg: transparent;
+    --bs-table-striped-bg: var(--tf-surface-2);
+    --bs-table-hover-bg: var(--tf-surface-2);
+    --bs-table-border-color: var(--tf-border);
+}
+
+.form-control,
+.form-select {
+    background-color: var(--tf-surface);
+    border-color: var(--tf-border-strong);
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--tf-brand);
+    --bs-btn-border-color: var(--tf-brand);
+    --bs-btn-color: var(--tf-brand-contrast);
+    --bs-btn-hover-bg: var(--tf-brand-hover);
+    --bs-btn-hover-border-color: var(--tf-brand-hover);
+    --bs-btn-hover-color: var(--tf-brand-contrast);
+    --bs-btn-active-bg: var(--tf-brand-hover);
+    --bs-btn-active-border-color: var(--tf-brand-hover);
+    --bs-btn-active-color: var(--tf-brand-contrast);
+    --bs-btn-disabled-bg: var(--tf-brand);
+    --bs-btn-disabled-border-color: var(--tf-brand);
+    --bs-btn-disabled-color: var(--tf-brand-contrast);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--tf-brand);
+    --bs-btn-border-color: var(--tf-brand);
+    --bs-btn-hover-bg: var(--tf-brand);
+    --bs-btn-hover-border-color: var(--tf-brand);
+    --bs-btn-hover-color: var(--tf-brand-contrast);
+    --bs-btn-active-bg: var(--tf-brand);
+    --bs-btn-active-color: var(--tf-brand-contrast);
+}
+
+.text-primary { color: var(--tf-brand) !important; }
+.bg-primary { background-color: var(--tf-brand) !important; }
+.text-success { color: var(--tf-positive) !important; }
+.text-danger { color: var(--tf-negative) !important; }
+.text-warning { color: var(--tf-warning) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    :root { --tf-duration: 0s; }
+}

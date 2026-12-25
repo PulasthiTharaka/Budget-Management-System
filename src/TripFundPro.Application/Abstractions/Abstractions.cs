@@ -18,7 +18,11 @@ public interface IAppDbContext : IAsyncDisposable
     DbSet<ExpenseCategory> ExpenseCategories { get; }
     DbSet<Expense> Expenses { get; }
     DbSet<ExpenseSplit> ExpenseSplits { get; }
+    DbSet<ExpenseItem> ExpenseItems { get; }
     DbSet<Settlement> Settlements { get; }
+    DbSet<EventCategoryBudget> CategoryBudgets { get; }
+    DbSet<PaymentDetail> PaymentDetails { get; }
+    DbSet<EventShareLink> ShareLinks { get; }
     DbSet<ReceiptAttachment> Receipts { get; }
     DbSet<AuditLog> AuditLogs { get; }
 

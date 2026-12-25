@@ -41,7 +41,7 @@ public sealed class EventLedger
             .Where(a => a.EventId == evt.Id).OrderBy(a => a.Date).ThenBy(a => a.CreatedAt).ToListAsync(ct);
 
         var expenses = await db.Expenses.AsNoTracking()
-            .Include(e => e.Splits).Include(e => e.Category)
+            .Include(e => e.Splits).Include(e => e.Items).Include(e => e.Category)
             .Where(e => e.EventId == evt.Id).OrderBy(e => e.ExpenseDate).ThenBy(e => e.CreatedAt)
             .AsSplitQuery().ToListAsync(ct);
 

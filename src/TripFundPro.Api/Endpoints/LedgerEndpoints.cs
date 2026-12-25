@@ -64,6 +64,9 @@ internal static class LedgerEndpoints
                 * `Exact` – each split has `amount`; must total `totalAmount`.
                 * `Percentage` – each split has `percentage`; must total 100.
                 * `Shares` – each split has `units` (weights).
+                * `Itemized` – `items[]` (name, amount, memberIds); tax, tip or discount is spread in proportion.
+                Foreign currency: set `currencyCode` and `exchangeRate` (event-currency units per one unit); `totalAmount`
+                and split amounts are then in that currency, and the response's `totalAmount` is the converted base amount.
                 Participants may only record expenses they paid themselves.
                 """);
         g.MapPut("/{expenseId:guid}", async (Guid eventId, Guid expenseId, SaveExpenseRequest request, IExpenseService svc, CancellationToken ct) =>
@@ -122,10 +125,24 @@ internal static class LedgerEndpoints
                 return TypedResults.Created($"/api/events/{eventId}/settlements/{s.Id}", s);
             })
             .WithSummary("Record a settlement payment")
-            .WithDescription("Use `isSettled: false` for a pledged payment and confirm it later with mark-paid.");
+            .WithDescription("Use `isSettled: false` for a planned payment. A sent payment recorded by the payer waits for the recipient to confirm it.");
         g.MapPost("/settlements/{settlementId:guid}/mark-paid", async (Guid eventId, Guid settlementId, MarkSettlementPaidRequest request,
                 ISettlementService svc, CancellationToken ct) => TypedResults.Ok(await svc.MarkPaidAsync(eventId, settlementId, request, ct)))
-            .WithSummary("Confirm a pending settlement");
+            .WithSummary("Mark a payment as paid")
+            .WithDescription("Called by the payer, the payment waits for the recipient to confirm it. Called by the recipient or an organizer, it is confirmed at once.");
+        g.MapPost("/settlements/{settlementId:guid}/confirm", async (Guid eventId, Guid settlementId, ConfirmSettlementRequest? request,
+                ISettlementService svc, CancellationToken ct) => TypedResults.Ok(await svc.ConfirmAsync(eventId, settlementId, request ?? new(), ct)))
+            .WithSummary("Confirm receipt of a payment (recipient or organizer)")
+            .WithDescription("Only confirmed payments change balances.");
+        g.MapPost("/settlements/{settlementId:guid}/dispute", async (Guid eventId, Guid settlementId, DisputeSettlementRequest request,
+                ISettlementService svc, CancellationToken ct) => TypedResults.Ok(await svc.DisputeAsync(eventId, settlementId, request, ct)))
+            .WithSummary("Dispute a payment that did not arrive (recipient or organizer)");
+        g.MapPost("/settlements/{settlementId:guid}/revoke-confirmation", async (Guid eventId, Guid settlementId, ConfirmSettlementRequest? request,
+                ISettlementService svc, CancellationToken ct) => TypedResults.Ok(await svc.RevokeConfirmationAsync(eventId, settlementId, request ?? new(), ct)))
+            .WithSummary("Un-confirm a payment (organizer)");
+        g.MapGet("/settle-up", async (Guid eventId, ISettlementService svc, CancellationToken ct) =>
+                TypedResults.Ok(await svc.GetSettleUpAsync(eventId, ct)))
+            .WithSummary("Who pays whom: suggested transfers with the recipients' payment details and payments in flight");
         g.MapDelete("/settlements/{settlementId:guid}", async (Guid eventId, Guid settlementId, ISettlementService svc, CancellationToken ct) =>
             {
                 await svc.DeleteAsync(eventId, settlementId, ct);
@@ -141,18 +158,25 @@ internal static class LedgerEndpoints
                 var f = await svc.EventSummaryPdfAsync(eventId, ct);
                 return TypedResults.File(f.Content, f.ContentType, f.FileName);
             })
-            .WithSummary("Event financial summary (PDF)");
+            .WithSummary("Executive financial summary (PDF)")
+            .WithDescription("Page 1: KPIs, spending pace, category donut, daily trend, category budgets, contribution vs consumption. " +
+                             "Page 2: balances, who pays whom, payment status, foreign-currency totals. Then the full ledgers.");
         g.MapGet("/summary.xlsx", async (Guid eventId, IReportService svc, CancellationToken ct) =>
             {
                 var f = await svc.EventSummaryExcelAsync(eventId, ct);
                 return TypedResults.File(f.Content, f.ContentType, f.FileName);
             })
-            .WithSummary("Full ledger workbook (Excel)");
+            .WithSummary("Full ledger workbook (Excel)")
+            .WithDescription("Sheets: Summary (KPIs, category budgets, currencies), Balances (+ transfers, payment status), " +
+                             "Daily spend, Expenses (with original currency and rate), Splits (one row per member per expense), " +
+                             "Advances, Settlements, Members. Every sheet is a filterable Excel table with totals.");
         g.MapGet("/members/{memberId:guid}/statement.pdf", async (Guid eventId, Guid memberId, IReportService svc, CancellationToken ct) =>
             {
                 var f = await svc.MemberStatementPdfAsync(eventId, memberId, ct);
                 return TypedResults.File(f.Content, f.ContentType, f.FileName);
             })
-            .WithSummary("Individual member statement (PDF)");
+            .WithSummary("Individual member statement (PDF)")
+            .WithDescription("Balance derivation, what to pay to whom with the recipients' payment details, unconfirmed payments, " +
+                             "and the member's share of every expense (original currency shown for foreign expenses).");
     }
 }

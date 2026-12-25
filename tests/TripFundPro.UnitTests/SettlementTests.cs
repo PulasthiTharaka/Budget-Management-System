@@ -8,6 +8,13 @@ public class SettlementTests
 {
     private static EventMember Member(string name) => new() { DisplayName = name };
 
+    private static Expense Expense(string title, EventMember payer, decimal amount)
+    {
+        var e = new Expense { Title = title, PayerMemberId = payer.Id };
+        e.SetAmount("LKR", amount);
+        return e;
+    }
+
     [Fact]
     public void Advances_held_by_treasurer_and_pool_expenses_balance_to_zero()
     {
@@ -18,9 +25,9 @@ public class SettlementTests
         var amali = Member("Amali");
         Advance Adv(EventMember m) => new() { MemberId = m.Id, ReceivedByMemberId = kasun.Id, Amount = 1000m };
 
-        var villa = new Expense { Title = "Villa", PayerMemberId = kasun.Id, TotalAmount = 2400m };
+        var villa = Expense("Villa", kasun, 2400m);
         villa.ApplySplits(SplitType.Equal, [new(kasun.Id), new(nimal.Id), new(amali.Id)]);
-        var fuel = new Expense { Title = "Fuel", PayerMemberId = nimal.Id, TotalAmount = 600m };
+        var fuel = Expense("Fuel", nimal, 600m);
         fuel.ApplySplits(SplitType.Equal, [new(nimal.Id), new(amali.Id)]);
 
         var balances = BalanceCalculator.Calculate(
@@ -39,16 +46,17 @@ public class SettlementTests
     }
 
     [Fact]
-    public void Recorded_settlements_clear_balances()
+    public void Only_confirmed_settlements_clear_balances()
     {
         var a = Member("A");
         var b = Member("B");
-        var dinner = new Expense { Title = "Dinner", PayerMemberId = a.Id, TotalAmount = 1000m };
+        var dinner = Expense("Dinner", a, 1000m);
         dinner.ApplySplits(SplitType.Equal, [new(a.Id), new(b.Id)]);
-        var paid = new Settlement { FromMemberId = b.Id, ToMemberId = a.Id, Amount = 500m, IsSettled = true };
-        var pledged = new Settlement { FromMemberId = b.Id, ToMemberId = a.Id, Amount = 999m, IsSettled = false };
+        var paid = new Settlement { FromMemberId = b.Id, ToMemberId = a.Id, Amount = 500m, Status = SettlementStatus.Confirmed };
+        var pledged = new Settlement { FromMemberId = b.Id, ToMemberId = a.Id, Amount = 999m, Status = SettlementStatus.Pending };
+        var unconfirmed = new Settlement { FromMemberId = b.Id, ToMemberId = a.Id, Amount = 250m, Status = SettlementStatus.Paid };
 
-        var balances = BalanceCalculator.Calculate([a, b], [], [dinner], [paid, pledged]);
+        var balances = BalanceCalculator.Calculate([a, b], [], [dinner], [paid, pledged, unconfirmed]);
 
         Assert.All(balances, x => Assert.Equal(0m, x.Net));
         Assert.Empty(SettlementOptimizer.Optimize(balances.Select(x => (x.MemberId, x.Net))));

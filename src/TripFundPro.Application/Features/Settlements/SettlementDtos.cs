@@ -1,4 +1,5 @@
 using FluentValidation;
+using TripFundPro.Application.Features.PaymentDetails;
 using TripFundPro.Application.Features.Receipts;
 using TripFundPro.Domain.Enums;
 using TripFundPro.Domain.Services;
@@ -38,16 +39,25 @@ public sealed record SettlementDto(
     Guid ToMemberId,
     string ToName,
     decimal Amount,
-    bool IsSettled,
+    SettlementStatus Status,
     DateOnly? SettledDate,
     PaymentMethod? PaymentMethod,
     string? PaymentReference,
     string? Notes,
     IReadOnlyList<ReceiptDto> Receipts,
     DateTimeOffset CreatedAt,
-    ulong RowVersion);
+    ulong RowVersion,
+    DateTimeOffset? ConfirmedAt = null,
+    string? DisputeReason = null)
+{
+    /// <summary>True when the payment is confirmed and counts toward balances.</summary>
+    public bool IsSettled => Status == SettlementStatus.Confirmed;
+}
 
-/// <param name="IsSettled">true = the money has been paid; false = a pledged / planned payment.</param>
+/// <param name="IsSettled">
+/// true = the money has been sent; false = a pledged / planned payment. A sent payment recorded by the recipient or an
+/// organizer is confirmed at once; one recorded by the payer waits for the recipient to confirm it.
+/// </param>
 /// <param name="Id">Optional client-generated id (idempotent create for offline clients).</param>
 public sealed record RecordSettlementRequest(
     Guid FromMemberId,
@@ -66,6 +76,38 @@ public sealed record MarkSettlementPaidRequest(
     string? PaymentReference = null,
     ulong? RowVersion = null);
 
+/// <param name="RowVersion">The version the client last saw (409 when stale).</param>
+public sealed record ConfirmSettlementRequest(ulong? RowVersion = null);
+
+/// <param name="Reason">Why the money is thought not to have arrived; shown to the payer.</param>
+public sealed record DisputeSettlementRequest(string Reason, ulong? RowVersion = null);
+
+/// <summary>
+/// One "who pays whom" card: a suggested transfer, where the recipient wants to be paid, and any payment between the
+/// two that is already on its way (recorded but not yet confirmed).
+/// </summary>
+public sealed record SettleUpCardDto(
+    Guid FromMemberId,
+    string FromName,
+    Guid ToMemberId,
+    string ToName,
+    decimal Amount,
+    bool IPay,
+    bool IReceive,
+    IReadOnlyList<PaymentDetailDto> RecipientPaymentDetails,
+    IReadOnlyList<SettlementDto> InFlight);
+
+/// <param name="MyNet">The caller's net balance (positive = gets money back); null for admins who are not members.</param>
+/// <param name="AwaitingMyConfirmation">Payments sent to the caller that they still need to confirm or dispute.</param>
+public sealed record SettleUpDto(
+    Guid EventId,
+    string Currency,
+    Guid? MyMemberId,
+    decimal? MyNet,
+    IReadOnlyList<SettleUpCardDto> Cards,
+    IReadOnlyList<SettlementDto> AwaitingMyConfirmation,
+    IReadOnlyList<SettlementDto> Disputed);
+
 internal static class SettlementMappings
 {
     public static BalanceDto ToDto(this MemberBalance b) => new(
@@ -81,5 +123,13 @@ public sealed class RecordSettlementValidator : AbstractValidator<RecordSettleme
         RuleFor(x => x.ToMemberId).NotEqual(x => x.FromMemberId).WithMessage("A member cannot pay themselves.");
         RuleFor(x => x.PaymentReference).MaximumLength(100);
         RuleFor(x => x.Notes).MaximumLength(1000);
+    }
+}
+
+public sealed class DisputeSettlementValidator : AbstractValidator<DisputeSettlementRequest>
+{
+    public DisputeSettlementValidator()
+    {
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
     }
 }

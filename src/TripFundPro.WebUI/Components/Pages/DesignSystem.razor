@@ -1,0 +1,283 @@
+@page "/design-system"
+@attribute [AllowAnonymous]
+
+@* Living style guide: every token and shared component, rendered with sample data. It needs no sign-in and no
+   database, so the look of both themes can be checked on any machine. *@
+
+<PageTitle>Design system · TripFund Pro</PageTitle>
+
+<PageHeader Eyebrow="TripFund Pro UI" Title="Design system">
+    <Subtitle>Tokens and components shared by every screen. Switch the theme to check both modes.</Subtitle>
+    <Actions>
+        <ThemeToggle />
+        <a class="btn btn-sm btn-primary" href=""><i class="bi bi-arrow-left me-1"></i>Back to app</a>
+    </Actions>
+</PageHeader>
+
+<section class="mb-5" aria-labelledby="ds-colour">
+    <h2 id="ds-colour" class="h5 mb-3">Colour</h2>
+    <div class="row g-3">
+        @foreach (var group in ColourGroups)
+        {
+            <div class="col-md-6 col-xl-3">
+                <div class="tf-card h-100">
+                    <div class="tf-card-header">@group.Name</div>
+                    <ul class="tf-list">
+                        @foreach (var token in group.Tokens)
+                        {
+                            <li class="tf-list-item py-2">
+                                <span class="flex-shrink-0" style="width:1.75rem;height:1.75rem;border-radius:var(--tf-radius-sm);border:1px solid var(--tf-border);background:var(--@token)"></span>
+                                <code class="small tf-muted text-truncate">--@token</code>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="mb-5" aria-labelledby="ds-type">
+    <h2 id="ds-type" class="h5 mb-3">Typography &amp; money</h2>
+    <div class="tf-card tf-card-body">
+        <div style="font-size:var(--tf-text-2xl);font-weight:700">Matara Annual Trip 2026</div>
+        <div style="font-size:var(--tf-text-xl);font-weight:600">Section heading</div>
+        <div style="font-size:var(--tf-text-lg)">Large body for summaries</div>
+        <p class="mb-1">Body text in the default size. Numbers use tabular figures so columns line up.</p>
+        <p class="small tf-muted">Secondary text for dates, notes and metadata.</p>
+        <div class="d-flex flex-wrap gap-4 align-items-baseline">
+            <MoneyText Value="63500.50m" Currency="LKR" Class="fs-4 fw-bold" />
+            <MoneyText Value="9499.80m" Currency="LKR" Signed="true" Class="fw-semibold" />
+            <MoneyText Value="-13950.10m" Currency="LKR" Signed="true" Class="fw-semibold" />
+            <MoneyText Value="9000m" Currency="LKR" Sub="USD 30.00 at 300" />
+        </div>
+    </div>
+</section>
+
+<section class="mb-5" aria-labelledby="ds-kpi">
+    <h2 id="ds-kpi" class="h5 mb-3">KPI tiles</h2>
+    <div class="row g-3">
+        <div class="col-6 col-lg-3"><KpiTile Label="Total spent" Icon="cash-stack" Value="LKR 63,500.50" Tone="Tone.Brand"><Note>4 expenses</Note></KpiTile></div>
+        <div class="col-6 col-lg-3"><KpiTile Label="Budget used" Icon="speedometer2" Value="105.8%" Tone="Tone.Negative"><Note>of LKR 60,000.00</Note></KpiTile></div>
+        <div class="col-6 col-lg-3"><KpiTile Label="You get back" Icon="arrow-down-left-circle" Value="LKR 9,499.80" Tone="Tone.Positive"><Note>from 2 people</Note></KpiTile></div>
+        <div class="col-6 col-lg-3">
+            <KpiTile Label="Daily average" Icon="calendar3" Value="LKR 21,166.83">
+                <Note>over 3 days</Note>
+                <ChildContent><ProgressBar Percent="83" Health="BudgetHealth.Warning" Size="sm" Class="mt-2" Label="Budget pace" /></ChildContent>
+            </KpiTile>
+        </div>
+    </div>
+</section>
+
+<section class="mb-5" aria-labelledby="ds-status">
+    <h2 id="ds-status" class="h5 mb-3">Status &amp; budget health</h2>
+    <div class="tf-card tf-card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <HealthPill Health="BudgetHealth.Healthy" />
+            <HealthPill Health="BudgetHealth.Warning" />
+            <HealthPill Health="BudgetHealth.Critical" />
+            <HealthPill Health="null" />
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <SettlementStatusPill Status="SettlementStatus.Confirmed" />
+            <SettlementStatusPill Status="SettlementStatus.Paid" />
+            <SettlementStatusPill Status="SettlementStatus.Disputed" />
+            <SettlementStatusPill Status="SettlementStatus.Pending" />
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            @foreach (var s in Enum.GetValues<EventStatus>())
+            {
+                <StatusPill Tone="Tones.For(s)" Text="@s.ToString()" />
+            }
+            <StatusPill Tone="Tone.Brand" Icon="globe2" Text="USD" />
+        </div>
+        @foreach (var (label, pct, health) in new (string, decimal, BudgetHealth?)[]
+        {
+            ("Lodging", 107m, BudgetHealth.Critical), ("Food & Drinks", 83m, BudgetHealth.Warning),
+            ("Fuel", 42m, BudgetHealth.Healthy), ("Uncapped", 60m, null),
+        })
+        {
+            <div class="d-flex align-items-center gap-3 mb-2">
+                <span class="small" style="width:7rem">@label</span>
+                <ProgressBar Percent="pct" Health="health" Neutral="health is null" Class="flex-grow-1" Label="@label" />
+                <span class="small tf-muted tf-num" style="width:3rem;text-align:right">@(health is null ? "—" : $"{pct:0}%")</span>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="mb-5" aria-labelledby="ds-charts">
+    <h2 id="ds-charts" class="h5 mb-3">Charts</h2>
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="tf-card h-100">
+                <div class="tf-card-header"><i class="bi bi-pie-chart"></i>Where the money went</div>
+                <div class="tf-card-body">
+                    <DonutChart Slices="SampleSlices" CenterValue="63.5k" CenterLabel="LKR spent" AriaLabel="Spending by category" />
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="tf-card h-100">
+                <div class="tf-card-header"><i class="bi bi-graph-up"></i>Spending over time</div>
+                <div class="tf-card-body">
+                    <TrendChart Days="SampleDays" Budget="60000m" Currency="LKR" />
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="tf-card h-100">
+                <div class="tf-card-header"><i class="bi bi-arrow-left-right"></i>Contribution vs consumption</div>
+                <div class="tf-card-body">
+                    <FlowBars Members="SampleFlows" Currency="LKR" />
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="tf-card h-100">
+                <div class="tf-card-header"><i class="bi bi-people"></i>Members</div>
+                <ul class="tf-list">
+                    @foreach (var m in SampleFlows)
+                    {
+                        <li class="tf-list-item">
+                            <Avatar Name="@m.DisplayName" />
+                            <div class="tf-list-item-main">
+                                <div class="tf-list-item-title">@m.DisplayName</div>
+                                <div class="tf-list-item-meta">Share <span class="tf-num">@Ui.Money(m.Consumed, "LKR")</span></div>
+                            </div>
+                            <MoneyText Value="m.Net" Currency="LKR" Signed="true" ShowCurrency="false" Class="fw-semibold" />
+                        </li>
+                    }
+                </ul>
+                <div class="tf-card-body pt-0 d-flex align-items-center gap-2 small tf-muted">
+                    <AvatarStack Names="StackNames" />
+                    6 people on this trip
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="mb-5" aria-labelledby="ds-states">
+    <h2 id="ds-states" class="h5 mb-3">Empty &amp; loading states</h2>
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="tf-card h-100">
+                <EmptyState Icon="receipt" Title="No expenses yet">
+                    <Text>Add the first bill and TripFund Pro splits it and keeps everyone's balance up to date.</Text>
+                    <ChildContent><button class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Add expense</button></ChildContent>
+                </EmptyState>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="tf-card h-100"><SkeletonList Rows="4" /></div>
+        </div>
+        <div class="col-12">
+            <div class="tf-card tf-card-body"><SkeletonPage /></div>
+        </div>
+    </div>
+</section>
+
+<section class="mb-5" aria-labelledby="ds-controls">
+    <h2 id="ds-controls" class="h5 mb-3">Controls</h2>
+    <div class="tf-card tf-card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Primary</button>
+            <button class="btn btn-outline-primary">Outline</button>
+            <button class="btn btn-outline-secondary">Secondary</button>
+            <button class="btn btn-success"><i class="bi bi-check2 me-1"></i>Confirm received</button>
+            <button class="btn btn-outline-danger">Dispute</button>
+            <button class="btn btn-link">Link</button>
+            <button class="btn btn-primary" disabled>Disabled</button>
+        </div>
+        <ul class="nav tf-tabs mb-3" role="tablist">
+            <li class="nav-item"><a class="nav-link active" aria-current="page" href="design-system#ds-controls">Overview</a></li>
+            <li class="nav-item"><a class="nav-link" href="design-system#ds-controls">Expenses</a></li>
+            <li class="nav-item"><a class="nav-link" href="design-system#ds-controls">Settle up</a></li>
+            <li class="nav-item"><a class="nav-link" href="design-system#ds-controls">Budgets</a></li>
+            <li class="nav-item"><a class="nav-link" href="design-system#ds-controls">Activity</a></li>
+        </ul>
+        <div class="tf-segmented mb-3" role="group" aria-label="Split type">
+            <button class="active" type="button">Equal</button>
+            <button type="button">Exact</button>
+            <button type="button">%</button>
+            <button type="button">Shares</button>
+            <button type="button">Items</button>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="ds-title">Description</label>
+                <input id="ds-title" class="form-control" value="Seafood dinner" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="ds-amount">Amount</label>
+                <div class="input-group">
+                    <select class="form-select flex-grow-0" style="width:6rem" aria-label="Currency"><option>LKR</option><option>USD</option></select>
+                    <input id="ds-amount" class="form-control text-end tf-num" value="12,500.50" />
+                </div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="ds-cat">Category</label>
+                <select id="ds-cat" class="form-select"><option>Food &amp; Drinks</option><option>Lodging</option></select>
+            </div>
+        </div>
+        <div class="alert alert-warning mt-3 mb-0 d-flex gap-2" role="status">
+            <i class="bi bi-exclamation-triangle"></i>
+            <div>Food &amp; Drinks is at 83% of its cap.</div>
+        </div>
+    </div>
+</section>
+
+<section class="mb-4" aria-labelledby="ds-table">
+    <h2 id="ds-table" class="h5 mb-3">Table</h2>
+    <div class="tf-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="tf-table-head">
+                    <tr><th>Date</th><th>Expense</th><th>Paid by</th><th class="text-end">Amount</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td class="tf-muted">01 Nov</td><td>Beach villa</td><td><Avatar Name="Kasun Perera" Size="sm" /> Kasun</td><td class="text-end"><MoneyText Value="30000m" Currency="LKR" /></td></tr>
+                    <tr><td class="tf-muted">02 Nov</td><td>Snorkeling <StatusPill Tone="Tone.Brand" Text="USD" /></td><td><Avatar Name="Kasun Perera" Size="sm" /> Kasun</td><td class="text-end"><MoneyText Value="9000m" Currency="LKR" Sub="USD 30.00" /></td></tr>
+                    <tr><td class="tf-muted">02 Nov</td><td>Seafood dinner</td><td><Avatar Name="Amali Fernando" Size="sm" /> Amali</td><td class="text-end"><MoneyText Value="12500.50m" Currency="LKR" /></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+@code {
+    private sealed record ColourGroup(string Name, string[] Tokens);
+
+    private static readonly ColourGroup[] ColourGroups =
+    [
+        new("Brand", ["tf-brand", "tf-brand-hover", "tf-brand-soft", "tf-accent"]),
+        new("Surfaces", ["tf-bg", "tf-surface", "tf-surface-2", "tf-surface-3", "tf-border"]),
+        new("Semantic", ["tf-positive", "tf-positive-fill", "tf-warning", "tf-warning-fill", "tf-negative", "tf-negative-fill"]),
+        new("Charts", ["tf-chart-1", "tf-chart-2", "tf-chart-3", "tf-chart-4", "tf-chart-5", "tf-chart-6"]),
+    ];
+
+    private static readonly IReadOnlyList<ChartSlice> SampleSlices =
+    [
+        new("Lodging", 30000m, "#5a3fc0"), new("Food & Drinks", 12500.50m, "#e6a817"),
+        new("Fuel", 12000m, "#eb6834"), new("Activities", 9000m, "#1d9a8a"),
+    ];
+
+    private static readonly IReadOnlyList<DailySpendDto> SampleDays =
+    [
+        new(new DateOnly(2026, 10, 30), 8000m, 8000m), new(new DateOnly(2026, 10, 31), 0m, 8000m),
+        new(new DateOnly(2026, 11, 1), 34000m, 42000m), new(new DateOnly(2026, 11, 2), 21500.50m, 63500.50m),
+        new(new DateOnly(2026, 11, 3), 0m, 63500.50m),
+    ];
+
+    private static readonly IReadOnlyList<string> StackNames =
+        ["Sahan Jayasuriya", "Kasun Perera", "Amali Fernando", "Nimal Silva", "Ruwan Dias", "Ishara Kumari"];
+
+    private static readonly IReadOnlyList<MemberFlowDto> SampleFlows =
+    [
+        new(Guid.Empty, "Sahan Jayasuriya", true, 8000m, 21950.10m, -13950.10m),
+        new(Guid.Empty, "Kasun Perera", true, 11000m, 15300.10m, -4300.10m),
+        new(Guid.Empty, "Amali Fernando", true, 22500.50m, 13750.10m, 8750.40m),
+        new(Guid.Empty, "Nimal Silva", true, 22000m, 12500.20m, 9499.80m),
+    ];
+}

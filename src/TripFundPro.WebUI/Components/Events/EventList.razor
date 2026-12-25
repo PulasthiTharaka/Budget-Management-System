@@ -1,65 +1,97 @@
+@using TripFundPro.Domain.Services
 @inject IEventService Events
 @inject NavigationManager Nav
 
-<div class="d-flex align-items-center justify-content-between mb-3 gap-2">
-    <h1 class="h3 mb-0">My events</h1>
-    <button class="btn btn-primary" @onclick="() => showCreate = true">
-        <i class="bi bi-plus-lg me-1"></i>New event
-    </button>
-</div>
+<PageHeader Title="My events">
+    <Subtitle>Trips and get-togethers you organise or take part in.</Subtitle>
+    <Actions>
+        <button class="btn btn-primary" @onclick="() => showCreate = true"><i class="bi bi-plus-lg me-1"></i>New event</button>
+    </Actions>
+</PageHeader>
 
 <ErrorAlert Message="@error" />
 
 @if (events is null)
 {
-    <div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3" role="status" aria-live="polite">
+        <span class="tf-visually-hidden">Loading your events…</span>
+        @for (int i = 0; i < 3; i++)
+        {
+            <div class="col"><div class="tf-card tf-card-body"><Skeleton Kind="Skeleton.SkeletonKind.Title" Width="60%" /><Skeleton Lines="3" /></div></div>
+        }
+    </div>
 }
 else if (events.Count == 0)
 {
-    <div class="card tf-card text-center py-5">
-        <div class="card-body">
-            <i class="bi bi-suitcase2 display-5 text-primary"></i>
-            <h2 class="h5 mt-3">No events yet</h2>
-            <p class="text-body-secondary">Create your first trip, farewell or get-together and invite your group.</p>
-            <button class="btn btn-primary" @onclick="() => showCreate = true">Create an event</button>
-        </div>
+    <div class="tf-card">
+        <EmptyState Icon="suitcase2" Title="No events yet">
+            <Text>Create your first trip, farewell or get-together, add the group and start logging shared costs.</Text>
+            <ChildContent>
+                <button class="btn btn-primary" @onclick="() => showCreate = true"><i class="bi bi-plus-lg me-1"></i>Create an event</button>
+            </ChildContent>
+        </EmptyState>
     </div>
 }
 else
 {
+    @if (events.Count > 3)
+    {
+        <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+            <div class="tf-segmented" role="group" aria-label="Filter events">
+                @foreach (var (key, label) in Filters)
+                {
+                    <button type="button" class="@(filter == key ? "active" : "")" aria-pressed="@(filter == key)" @onclick="() => filter = key">@label</button>
+                }
+            </div>
+            <input class="form-control form-control-sm ms-auto" style="max-width:16rem" type="search" placeholder="Search events"
+                   aria-label="Search events" @bind="search" @bind:event="oninput" />
+        </div>
+    }
+
+    var shown = Filtered().ToList();
+    @if (shown.Count == 0)
+    {
+        <div class="tf-card"><EmptyState Icon="search" Title="No matching events"><Text>Try another filter or search.</Text></EmptyState></div>
+    }
     <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
-        @foreach (var e in events)
+        @foreach (var e in shown)
         {
-            var pct = e.Budget is > 0 ? Math.Min(100, (int)(e.TotalSpent / e.Budget.Value * 100)) : (int?)null;
+            var hasBudget = e.Budget is > 0;
+            var pct = hasBudget ? BudgetAnalyzer.PercentUsed(e.TotalSpent, e.Budget!.Value) : 0;
+            var health = hasBudget ? BudgetAnalyzer.Classify(e.TotalSpent, e.Budget!.Value) : (BudgetHealth?)null;
             <div class="col">
-                <a class="card tf-card tf-event-card h-100 text-decoration-none text-body" href="events/@e.Id">
-                    <div class="card-body">
+                <a class="tf-card tf-card-interactive d-block h-100 text-decoration-none text-body" href="events/@e.Id">
+                    <div class="tf-card-body">
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                            <h2 class="h6 fw-semibold mb-0">@e.Title</h2>
-                            <span class="badge @Ui.StatusBadge(e.Status)">@e.Status</span>
+                            <h2 class="h6 fw-semibold mb-0 text-truncate">@e.Title</h2>
+                            <StatusPill Tone="Tones.For(e.Status)" Text="@e.Status.ToString()" />
                         </div>
-                        <div class="small text-body-secondary mb-3">
-                            <i class="bi bi-calendar3 me-1"></i>@Ui.DateRange(e.StartDate, e.EndDate)
-                            · <i class="bi bi-people ms-1 me-1"></i>@e.MemberCount
+                        <div class="small tf-muted mb-3 d-flex flex-wrap gap-2">
+                            <span><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>@Ui.DateRange(e.StartDate, e.EndDate)</span>
+                            <span><i class="bi bi-people me-1" aria-hidden="true"></i>@e.MemberCount</span>
                             @if (e.MyRole == MemberRole.Organizer)
                             {
-                                <span class="badge text-bg-light border ms-1">Organizer</span>
+                                <span><i class="bi bi-star me-1" aria-hidden="true"></i>Organizer</span>
                             }
                         </div>
-                        <div class="d-flex justify-content-between small">
-                            <span class="text-body-secondary">Spent</span>
-                            <span class="fw-semibold tf-num">@Ui.Money(e.TotalSpent, e.Currency)</span>
+                        <div class="d-flex justify-content-between align-items-baseline">
+                            <span class="small tf-muted">Spent</span>
+                            <MoneyText Value="e.TotalSpent" Currency="@e.Currency" Class="fw-semibold" />
                         </div>
-                        @if (pct is not null)
+                        @if (hasBudget)
                         {
-                            <div class="tf-bar my-1"><span style="width:@(pct)%; background:@(pct >= 100 ? "#b42318" : "#1f4e8c")"></span></div>
-                            <div class="d-flex justify-content-between small text-body-secondary">
-                                <span>@pct% of budget</span>
-                                <span class="tf-num">@Ui.Money(e.Budget!.Value, e.Currency)</span>
+                            <ProgressBar Percent="pct" Health="health" Class="my-2" Label="Budget used" />
+                            <div class="d-flex justify-content-between align-items-center small">
+                                <HealthPill Health="health" />
+                                <span class="tf-muted tf-num">@pct.ToString("0.#")% of @Ui.Money(e.Budget!.Value, e.Currency)</span>
                             </div>
                         }
-                        <div class="d-flex justify-content-between small mt-1">
-                            <span class="text-body-secondary">Advances collected</span>
+                        else
+                        {
+                            <div class="small tf-muted mt-2">No overall budget set</div>
+                        }
+                        <div class="d-flex justify-content-between small mt-2 pt-2 border-top">
+                            <span class="tf-muted">Advances collected</span>
                             <span class="tf-num">@Ui.Money(e.TotalCollected, e.Currency)</span>
                         </div>
                     </div>
@@ -72,14 +104,35 @@ else
 <EventFormModal Visible="showCreate" OnClose="() => showCreate = false" OnSaved="Created" />
 
 @code {
+    private static readonly (string Key, string Label)[] Filters = [("current", "Current"), ("all", "All"), ("done", "Closed")];
+
     private IReadOnlyList<EventSummaryDto>? events;
     private bool showCreate;
     private string? error;
+    private string filter = "current";
+    private string search = "";
 
     protected override async Task OnInitializedAsync()
     {
         try { events = await Events.GetMyEventsAsync(); }
         catch (Exception ex) { error = Ui.ErrorMessage(ex); events = []; }
+    }
+
+    private IEnumerable<EventSummaryDto> Filtered()
+    {
+        IEnumerable<EventSummaryDto> list = events ?? [];
+        if (events is { Count: > 3 })
+        {
+            list = filter switch
+            {
+                "current" => list.Where(e => e.Status is EventStatus.Planning or EventStatus.Active or EventStatus.Settling),
+                "done" => list.Where(e => e.Status is EventStatus.Closed or EventStatus.Cancelled),
+                _ => list,
+            };
+            if (!string.IsNullOrWhiteSpace(search))
+                list = list.Where(e => e.Title.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+        return list;
     }
 
     private void Created(EventDto e) => Nav.NavigateTo($"events/{e.Id}");

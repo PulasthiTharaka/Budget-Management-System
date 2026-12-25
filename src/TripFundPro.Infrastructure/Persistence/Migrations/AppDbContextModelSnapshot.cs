@@ -389,6 +389,67 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TripFundPro.Domain.Entities.EventCategoryBudget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("EventId", "CategoryId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("EventId", "RowVersion");
+
+                    b.ToTable("EventCategoryBudgets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EventCategoryBudgets_Amount", "[Amount] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("TripFundPro.Domain.Entities.EventMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -465,13 +526,13 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.ToTable("EventMembers", (string)null);
                 });
 
-            modelBuilder.Entity("TripFundPro.Domain.Entities.Expense", b =>
+            modelBuilder.Entity("TripFundPro.Domain.Entities.EventShareLink", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("CategoryId")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<int>("AccessCount")
+                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -490,6 +551,88 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("LastAccessedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("EventId", "RowVersion");
+
+                    b.ToTable("EventShareLinks", (string)null);
+                });
+
+            modelBuilder.Entity("TripFundPro.Domain.Entities.Expense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)");
+
                     b.Property<DateOnly>("ExpenseDate")
                         .HasColumnType("date");
 
@@ -499,6 +642,10 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<decimal>("OriginalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid>("PayerMemberId")
                         .HasColumnType("uniqueidentifier");
@@ -547,6 +694,10 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.ToTable("Expenses", null, t =>
                         {
                             t.HasCheckConstraint("CK_Expenses_Amount", "[TotalAmount] > 0");
+
+                            t.HasCheckConstraint("CK_Expenses_ExchangeRate", "[ExchangeRate] > 0");
+
+                            t.HasCheckConstraint("CK_Expenses_OriginalAmount", "[OriginalAmount] > 0");
                         });
                 });
 
@@ -739,6 +890,40 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TripFundPro.Domain.Entities.ExpenseItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.PrimitiveCollection<string>("MemberIds")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId", "SortOrder");
+
+                    b.ToTable("ExpenseItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExpenseItems_Amount", "[Amount] > 0");
+                        });
+                });
+
             modelBuilder.Entity("TripFundPro.Domain.Entities.ExpenseSplit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -753,6 +938,10 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("OriginalShareAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal?>("Percentage")
                         .HasPrecision(9, 4)
@@ -775,7 +964,111 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ExpenseSplits", null, t =>
                         {
+                            t.HasCheckConstraint("CK_ExpenseSplits_OriginalShare", "[OriginalShareAmount] >= 0");
+
                             t.HasCheckConstraint("CK_ExpenseSplits_Share", "[ShareAmount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("TripFundPro.Domain.Entities.PaymentDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountIdentifier")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AccountName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("BranchOrSwift")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid?>("EventMemberId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsPreferred")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("QrContentType")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("QrStorageKey")
+                        .HasMaxLength(400)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(400)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventMemberId")
+                        .HasFilter("[EventMemberId] IS NOT NULL");
+
+                    b.HasIndex("RowVersion");
+
+                    b.HasIndex("UserId")
+                        .HasFilter("[UserId] IS NOT NULL");
+
+                    b.ToTable("PaymentDetails", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentDetails_SingleOwner", "(CASE WHEN [UserId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [EventMemberId] IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });
 
@@ -876,6 +1169,13 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ConfirmedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -890,6 +1190,10 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("DisputeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("EventId")
                         .HasColumnType("uniqueidentifier");
 
@@ -897,9 +1201,6 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsDeleted")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsSettled")
                         .HasColumnType("bit");
 
                     b.Property<string>("Notes")
@@ -923,6 +1224,11 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("SettledDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<Guid>("ToMemberId")
                         .HasColumnType("uniqueidentifier");
 
@@ -939,9 +1245,9 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ToMemberId");
 
-                    b.HasIndex("EventId", "IsSettled");
-
                     b.HasIndex("EventId", "RowVersion");
+
+                    b.HasIndex("EventId", "Status");
 
                     b.ToTable("Settlements", null, t =>
                         {
@@ -1199,6 +1505,25 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Navigation("ReceivedByMember");
                 });
 
+            modelBuilder.Entity("TripFundPro.Domain.Entities.EventCategoryBudget", b =>
+                {
+                    b.HasOne("TripFundPro.Domain.Entities.ExpenseCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TripFundPro.Domain.Entities.Event", "Event")
+                        .WithMany("CategoryBudgets")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Event");
+                });
+
             modelBuilder.Entity("TripFundPro.Domain.Entities.EventMember", b =>
                 {
                     b.HasOne("TripFundPro.Domain.Entities.Event", "Event")
@@ -1211,6 +1536,17 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Event");
+                });
+
+            modelBuilder.Entity("TripFundPro.Domain.Entities.EventShareLink", b =>
+                {
+                    b.HasOne("TripFundPro.Domain.Entities.Event", "Event")
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Event");
                 });
@@ -1242,6 +1578,17 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Navigation("PayerMember");
                 });
 
+            modelBuilder.Entity("TripFundPro.Domain.Entities.ExpenseItem", b =>
+                {
+                    b.HasOne("TripFundPro.Domain.Entities.Expense", "Expense")
+                        .WithMany("Items")
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Expense");
+                });
+
             modelBuilder.Entity("TripFundPro.Domain.Entities.ExpenseSplit", b =>
                 {
                     b.HasOne("TripFundPro.Domain.Entities.Expense", "Expense")
@@ -1259,6 +1606,21 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                     b.Navigation("Expense");
 
                     b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("TripFundPro.Domain.Entities.PaymentDetail", b =>
+                {
+                    b.HasOne("TripFundPro.Domain.Entities.EventMember", "EventMember")
+                        .WithMany()
+                        .HasForeignKey("EventMemberId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TripFundPro.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("EventMember");
                 });
 
             modelBuilder.Entity("TripFundPro.Domain.Entities.ReceiptAttachment", b =>
@@ -1336,6 +1698,8 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Advances");
 
+                    b.Navigation("CategoryBudgets");
+
                     b.Navigation("Expenses");
 
                     b.Navigation("Members");
@@ -1345,6 +1709,8 @@ namespace TripFundPro.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TripFundPro.Domain.Entities.Expense", b =>
                 {
+                    b.Navigation("Items");
+
                     b.Navigation("Receipts");
 
                     b.Navigation("Splits");

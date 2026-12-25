@@ -1,0 +1,99 @@
+@using System.Globalization
+@using TripFundPro.Application.Features.Budgets
+@* Running total (line + area), daily spend (bars, own scale) and an optional dashed budget line. *@
+@if (Days.Count == 0 || Days.All(d => d.Amount == 0))
+{
+    <EmptyState Icon="graph-up" Title="No spending yet" Class="py-4">
+        <Text>The trend appears once the first expense is recorded.</Text>
+    </EmptyState>
+}
+else
+{
+    <div class="@Class">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small tf-muted tf-num">@Ui.Money(top, Currency)</span>
+            <div class="tf-chart-legend">
+                <span><span class="tf-swatch tf-swatch-line" style="background:var(--tf-brand)"></span>Running total</span>
+                <span><span class="tf-swatch" style="background:var(--tf-brand);opacity:.35"></span>Daily spend</span>
+                @if (Budget is > 0)
+                {
+                    <span><span class="tf-swatch tf-swatch-line" style="background:var(--tf-negative-fill)"></span>Budget</span>
+                }
+            </div>
+        </div>
+        <svg class="tf-chart" viewBox="0 0 @W @H" preserveAspectRatio="none" style="height:@(Height)px" role="img"
+             aria-label="Spending from @Ui.Date(Days[0].Date) to @Ui.Date(Days[^1].Date), reaching @Ui.Money(Days[^1].Cumulative, Currency)">
+            @for (int i = 0; i <= 4; i++)
+            {
+                <line class="tf-chart-grid" x1="0" x2="@W" y1="@F(Pad + PlotH * i / 4)" y2="@F(Pad + PlotH * i / 4)" vector-effect="non-scaling-stroke" />
+            }
+            @foreach (var b in bars)
+            {
+                <rect class="tf-chart-bar" x="@F(b.X)" y="@F(b.Y)" width="@F(b.W)" height="@F(b.H)"><title>@b.Title</title></rect>
+            }
+            <path class="tf-chart-area" d="@area" />
+            <polyline class="tf-chart-line" points="@line" vector-effect="non-scaling-stroke" />
+            @if (Budget is > 0)
+            {
+                <line class="tf-chart-budget" x1="0" x2="@W" y1="@F(Y(Budget.Value))" y2="@F(Y(Budget.Value))" vector-effect="non-scaling-stroke" />
+            }
+        </svg>
+        <div class="d-flex justify-content-between small tf-muted mt-1">
+            <span>@Ui.ShortDate(Days[0].Date)</span>
+            <span>@Ui.ShortDate(Days[^1].Date)</span>
+        </div>
+    </div>
+}
+
+@code {
+    private const double W = 600, H = 200, Pad = 4, PlotH = H - Pad * 2;
+
+    [Parameter, EditorRequired] public IReadOnlyList<DailySpendDto> Days { get; set; } = [];
+    [Parameter] public decimal? Budget { get; set; }
+    [Parameter] public string Currency { get; set; } = "";
+    [Parameter] public int Height { get; set; } = 180;
+    [Parameter] public string? Class { get; set; }
+
+    private sealed record Bar(double X, double Y, double W, double H, string Title);
+
+    private decimal top;
+    private string line = "", area = "";
+    private List<Bar> bars = [];
+
+    protected override void OnParametersSet()
+    {
+        bars = [];
+        if (Days.Count == 0) return;
+
+        top = NiceCeiling(Math.Max(Days.Max(d => d.Cumulative), Budget ?? 0));
+        if (top == 0) return;
+
+        double step = W / Days.Count;
+        var maxDaily = Days.Max(d => d.Amount);
+        for (int i = 0; i < Days.Count; i++)
+        {
+            var d = Days[i];
+            if (d.Amount <= 0 || maxDaily <= 0) continue;
+            double h = (double)(d.Amount / maxDaily) * PlotH * .4, bw = Math.Max(1, step * .7);
+            bars.Add(new Bar(i * step + (step - bw) / 2, Pad + PlotH - h, bw, h, $"{Ui.ShortDate(d.Date)}: {Ui.Money(d.Amount, Currency)}"));
+        }
+
+        var pts = Days.Select((d, i) => (X: i * step + step / 2, Y: Y(d.Cumulative))).ToList();
+        if (pts.Count == 1) pts.Insert(0, (0, pts[0].Y));
+        line = string.Join(' ', pts.Select(p => $"{F(p.X)},{F(p.Y)}"));
+        area = $"M{F(pts[0].X)},{F(Pad + PlotH)} " + string.Join(' ', pts.Select(p => $"L{F(p.X)},{F(p.Y)}")) + $" L{F(pts[^1].X)},{F(Pad + PlotH)} Z";
+    }
+
+    private double Y(decimal v) => Pad + PlotH - (double)(v / top) * PlotH;
+
+    private static decimal NiceCeiling(decimal v)
+    {
+        if (v <= 0) return 0;
+        var magnitude = (decimal)Math.Pow(10, Math.Floor(Math.Log10((double)v)));
+        foreach (var m in new[] { 1m, 2m, 2.5m, 5m, 10m })
+            if (m * magnitude >= v) return m * magnitude;
+        return 10 * magnitude;
+    }
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}
