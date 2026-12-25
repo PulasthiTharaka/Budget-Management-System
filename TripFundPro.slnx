@@ -7,6 +7,7 @@
     <Project Path="src/TripFundPro.WebUI/TripFundPro.WebUI.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TripFundPro.IntegrationTests/TripFundPro.IntegrationTests.csproj" />
     <Project Path="tests/TripFundPro.UnitTests/TripFundPro.UnitTests.csproj" />
   </Folder>
 </Solution>
