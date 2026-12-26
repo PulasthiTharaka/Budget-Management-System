@@ -183,3 +183,7 @@ See [docs/FLUTTER_SYNC.md](docs/FLUTTER_SYNC.md).
   and share the Data Protection key ring (`AddDataProtection().PersistKeysTo…`).
 * Configure an `IEmailSender` and set `SignIn.RequireConfirmedAccount = true` in `IdentityConfiguration`.
 * Confirm the QuestPDF licence tier for your organisation.
+
+## Credits
+
+Designed and developed by [Pulasthi Tharaka](https://github.com/PulasthiTharaka).
