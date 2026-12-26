@@ -30,6 +30,17 @@ The first page of the event summary as exported to PDF, using sample data:
 
 <img src="docs/screenshots/report-summary.png" width="620" alt="Event financial summary with key figures, spending by category, spending over time, category budgets and member contributions">
 
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Web app | .NET 10, ASP.NET Core Blazor (Interactive Server) |
+| API | Minimal APIs, OpenAPI and Swagger |
+| Data | EF Core 10, SQL Server |
+| Sign-in | ASP.NET Core Identity with cookies and JWT |
+| Reports | QuestPDF, ClosedXML |
+| File storage | Local disk or Azure Blob Storage |
+
 ## Projects
 
 | Project | What it is | Dev URL |
