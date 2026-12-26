@@ -1,4 +1,4 @@
-# TripFund Pro
+# TripFund Pro 
 
 [![Tests](https://github.com/PulasthiTharaka/Budget-Management-System/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PulasthiTharaka/Budget-Management-System/actions/workflows/tests.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat&logo=dotnet&logoColor=white)
