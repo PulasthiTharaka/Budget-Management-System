@@ -92,11 +92,12 @@ internal sealed class EventService(
     {
         var total = ledger.TotalSpent;
         return ledger.Expenses
-            .GroupBy(e => e.Category!)
+            // By id: untracked expenses each carry their own copy of the category.
+            .GroupBy(e => e.CategoryId, (_, expenses) => (Category: expenses.First().Category!, Expenses: expenses.ToList()))
             .Select(g => new CategoryTotalDto(
-                g.Key.Id, g.Key.Name, g.Key.Icon, g.Key.Color,
-                g.Sum(e => e.TotalAmount), g.Count(),
-                total == 0 ? 0 : Math.Round(g.Sum(e => e.TotalAmount) / total * 100, 1)))
+                g.Category.Id, g.Category.Name, g.Category.Icon, g.Category.Color,
+                g.Expenses.Sum(e => e.TotalAmount), g.Expenses.Count,
+                total == 0 ? 0 : Math.Round(g.Expenses.Sum(e => e.TotalAmount) / total * 100, 1)))
             .OrderByDescending(c => c.Amount)
             .ToList();
     }
