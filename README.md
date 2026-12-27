@@ -24,6 +24,22 @@ responsive Blazor web app, and a REST API ready for an offline-first Flutter cli
 * **Activity feed:** readable history of who changed what.
 * **Offline sync:** pull and push endpoints for a mobile client, with safe retries and conflict detection.
 
+## Screenshots
+
+The people, places and amounts are sample data.
+
+**Event overview:** totals, budget health, spending pace and where the money went.
+
+<img src="docs/screenshots/web-overview.png" width="820" alt="Event overview with total spent, advances, daily average, own balance, a spending chart and a category chart">
+
+**Settling up:** the fewest transfers that clear every balance.
+
+<img src="docs/screenshots/web-settle-up.png" width="820" alt="Settle up page listing who pays whom next to a balance table for each member">
+
+**Budgets:** a limit for each category, with a warning before it runs out.
+
+<img src="docs/screenshots/web-budgets.png" width="820" alt="Budgets page with spending against the limit for each category and each member's contribution">
+
 ## Sample report
 
 The first page of the event summary as exported to PDF, using sample data:
