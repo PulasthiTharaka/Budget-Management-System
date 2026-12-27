@@ -74,6 +74,9 @@ a { text-underline-offset: .15em; }
 }
 .tf-kpi .tf-kpi-label { font-size: var(--tf-text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tf-text-muted); display: flex; align-items: center; gap: .35rem; }
 .tf-kpi .tf-kpi-value { font-size: var(--tf-text-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; margin-top: .25rem; }
+/* Two tiles sit side by side on phones, so long amounts break after the currency code instead of overflowing. */
+.tf-kpi .tf-kpi-value .tf-money { white-space: normal; }
+.tf-kpi .tf-kpi-value .tf-money-cur { display: inline-block; }
 .tf-kpi .tf-kpi-note { font-size: var(--tf-text-xs); color: var(--tf-text-muted); margin-top: .25rem; }
 .tf-kpi.tf-tone-positive .tf-kpi-value { color: var(--tf-positive); }
 .tf-kpi.tf-tone-negative .tf-kpi-value { color: var(--tf-negative); }
