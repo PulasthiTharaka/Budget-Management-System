@@ -236,7 +236,7 @@
             }
             @if (!ReadOnly && CanEditThis)
             {
-                <InputFile class="form-control" multiple accept="image/*,application/pdf" capture="environment" OnChange="FilesSelected" aria-label="Attach receipts" />
+                <InputFile class="form-control" multiple accept="image/*,application/pdf" OnChange="FilesSelected" aria-label="Attach receipts" />
                 <div class="form-text">Take a photo or choose files: JPEG, PNG, WEBP, HEIC or PDF up to 10 MB each. Files upload when you save.</div>
                 @foreach (var f in pendingFiles)
                 {

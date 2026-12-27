@@ -4,38 +4,38 @@
     <ChildContent>
         <ErrorAlert Message="@error" />
         <div class="mb-3">
-            <label class="form-label">Title</label>
-            <input class="form-control" @bind="form.Title" placeholder="e.g. Matara Annual Trip 2026" maxlength="150" />
+            <label class="form-label" for="event-title">Title</label>
+            <input id="event-title" class="form-control" @bind="form.Title" placeholder="e.g. Matara Annual Trip 2026" maxlength="150" />
         </div>
         <div class="mb-3">
-            <label class="form-label">Description</label>
-            <textarea class="form-control" rows="2" @bind="form.Description" maxlength="2000"></textarea>
+            <label class="form-label" for="event-description">Description</label>
+            <textarea id="event-description" class="form-control" rows="2" @bind="form.Description" maxlength="2000"></textarea>
         </div>
         <div class="row g-2 mb-3">
             <div class="col-6">
-                <label class="form-label">Start date</label>
-                <InputDate class="form-control" @bind-Value="form.StartDate" />
+                <label class="form-label" for="event-start">Start date</label>
+                <InputDate id="event-start" class="form-control" @bind-Value="form.StartDate" />
             </div>
             <div class="col-6">
-                <label class="form-label">End date</label>
-                <InputDate class="form-control" @bind-Value="form.EndDate" />
+                <label class="form-label" for="event-end">End date</label>
+                <InputDate id="event-end" class="form-control" @bind-Value="form.EndDate" />
             </div>
         </div>
         <div class="row g-2 mb-3">
             <div class="col-8">
-                <label class="form-label">Budget <span class="text-body-secondary small">(optional)</span></label>
-                <InputNumber class="form-control" @bind-Value="form.Budget" step="0.01" min="0" />
+                <label class="form-label" for="event-budget">Budget <span class="text-body-secondary small">(optional)</span></label>
+                <InputNumber id="event-budget" class="form-control" @bind-Value="form.Budget" step="0.01" min="0" />
             </div>
             <div class="col-4">
-                <label class="form-label">Currency</label>
-                <input class="form-control text-uppercase" @bind="form.Currency" maxlength="3" />
+                <label class="form-label" for="event-currency">Currency</label>
+                <input id="event-currency" class="form-control text-uppercase" @bind="form.Currency" maxlength="3" />
             </div>
         </div>
         @if (Existing is null)
         {
             <div class="mb-1">
-                <label class="form-label">Your name in this event</label>
-                <input class="form-control" @bind="form.OrganizerName" placeholder="Defaults to your account name" maxlength="100" />
+                <label class="form-label" for="event-your-name-in-this-event">Your name in this event</label>
+                <input id="event-your-name-in-this-event" class="form-control" @bind="form.OrganizerName" placeholder="Defaults to your account name" maxlength="100" />
                 <div class="form-text">You will be the organizer. You can add members after creating the event.</div>
             </div>
         }
