@@ -382,11 +382,8 @@ else
 
     private void ProofSelected(InputFileChangeEventArgs e)
     {
-        formError = null;
-        var f = e.File;
-        if (f.Size > Ui.MaxReceiptBytes) { formError = $"{f.Name} is larger than 10 MB."; return; }
-        if (!Ui.AcceptedReceiptTypes.Contains(f.ContentType)) { formError = $"{f.Name} is not an image or PDF."; return; }
-        proof = f;
+        formError = Ui.ReceiptProblem(e.File.Name, e.File.Size, e.File.ContentType);
+        proof = formError is null ? e.File : null;
     }
 
     private async Task Save()

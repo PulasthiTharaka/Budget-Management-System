@@ -59,4 +59,10 @@ public static class Ui
 
     public static readonly string[] AcceptedReceiptTypes = ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"];
     public const long MaxReceiptBytes = 10 * 1024 * 1024;
+
+    /// <summary>Why a chosen file cannot be used as a receipt, or null when it can.</summary>
+    public static string? ReceiptProblem(string name, long size, string contentType) =>
+        size > MaxReceiptBytes ? $"{name} is larger than 10 MB."
+        : !AcceptedReceiptTypes.Contains(contentType) ? $"{name} is not an image or PDF."
+        : null;
 }

@@ -110,7 +110,8 @@
             <input class="form-control" @bind="form.Notes" maxlength="1000" />
         </div>
         <label class="form-label">Bank slip / receipt</label>
-        <InputFile class="form-control" accept="image/*,application/pdf" OnChange="e => slip = e.File" />
+        <InputFile class="form-control" accept="image/*,application/pdf" OnChange="SlipSelected" />
+        <div class="form-text">Optional. Image or PDF up to 10 MB.</div>
     </ChildContent>
     <Footer>
         @if (editing is not null)
@@ -169,6 +170,12 @@
         showForm = true;
     }
 
+    private void SlipSelected(InputFileChangeEventArgs e)
+    {
+        formError = Ui.ReceiptProblem(e.File.Name, e.File.Size, e.File.ContentType);
+        slip = formError is null ? e.File : null;
+    }
+
     private async Task Save()
     {
         busy = true;
@@ -180,6 +187,8 @@
             var saved = editing is null
                 ? await Advances.CreateAsync(EventId, request)
                 : await Advances.UpdateAsync(EventId, editing.Id, request);
+            // If the slip fails to upload, saving again must update this advance, not record the money twice.
+            editing = saved;
 
             if (slip is not null)
             {
@@ -191,7 +200,11 @@
             await Load();
             await OnChanged.InvokeAsync();
         }
-        catch (Exception ex) { formError = Ui.ErrorMessage(ex); }
+        catch (Exception ex)
+        {
+            formError = Ui.ErrorMessage(ex);
+            await Load();
+        }
         finally { busy = false; }
     }
 

@@ -436,9 +436,8 @@
         error = null;
         foreach (var f in e.GetMultipleFiles(10))
         {
-            if (f.Size > Ui.MaxReceiptBytes) { error = $"{f.Name} is larger than 10 MB."; continue; }
-            if (!Ui.AcceptedReceiptTypes.Contains(f.ContentType)) { error = $"{f.Name} is not an image or PDF."; continue; }
-            pendingFiles.Add(f);
+            if (Ui.ReceiptProblem(f.Name, f.Size, f.ContentType) is { } problem) error = problem;
+            else pendingFiles.Add(f);
         }
     }
 
@@ -460,13 +459,15 @@
             var saved = existing is null
                 ? await Expenses.CreateAsync(EventId, request)
                 : await Expenses.UpdateAsync(EventId, existing.Id, request);
+            // If a receipt fails to upload, saving again continues from here with the new row version.
+            existing = saved;
 
-            foreach (var f in pendingFiles)
+            foreach (var f in pendingFiles.ToList())
             {
                 await using var stream = f.OpenReadStream(Ui.MaxReceiptBytes);
                 await ReceiptService.UploadAsync(EventId, new UploadReceiptRequest(ReceiptTarget.Expense, saved.Id, f.Name, f.ContentType, f.Size, stream));
+                pendingFiles.Remove(f);
             }
-            pendingFiles.Clear();
 
             await OnSaved.InvokeAsync();
             await OnClose.InvokeAsync();
