@@ -30,6 +30,20 @@ public sealed class LedgerTests(ApiFixture api)
     }
 
     [IntegrationFact]
+    public async Task Dashboard_adds_up_each_category_once()
+    {
+        var trip = await Trip.CreateAsync(api);
+        await trip.AddEqualExpenseAsync(trip.Organizer, trip.OrganizerMember.Id, 600m, "Lunch");
+        await trip.AddEqualExpenseAsync(trip.Organizer, trip.FriendMember.Id, 400m, "Dinner");
+        await trip.AddEqualExpenseAsync(trip.Organizer, trip.FriendMember.Id, 250m, "Fuel", "Fuel");
+
+        var dashboard = await trip.Friend.Client.GetJsonAsync<EventDashboardDto>($"{trip.Url}/dashboard");
+
+        Assert.Equal([("Food & Drinks", 1000m, 80m), ("Fuel", 250m, 20m)],
+            dashboard.Categories.Select(c => (c.Name, c.Amount, c.Percentage)));
+    }
+
+    [IntegrationFact]
     public async Task Creates_are_idempotent_and_stale_updates_get_409()
     {
         var trip = await Trip.CreateAsync(api);
