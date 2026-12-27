@@ -57,9 +57,9 @@
             @if (result.TotalPages > 1)
             {
                 <div class="btn-group btn-group-sm">
-                    <button class="btn btn-outline-secondary" disabled="@(pageNo <= 1)" @onclick="() => GoTo(pageNo - 1)"><i class="bi bi-chevron-left"></i></button>
+                    <button class="btn btn-outline-secondary" aria-label="Previous page" disabled="@(pageNo <= 1)" @onclick="() => GoTo(pageNo - 1)"><i class="bi bi-chevron-left"></i></button>
                     <span class="btn btn-outline-secondary disabled">@pageNo / @result.TotalPages</span>
-                    <button class="btn btn-outline-secondary" disabled="@(pageNo >= result.TotalPages)" @onclick="() => GoTo(pageNo + 1)"><i class="bi bi-chevron-right"></i></button>
+                    <button class="btn btn-outline-secondary" aria-label="Next page" disabled="@(pageNo >= result.TotalPages)" @onclick="() => GoTo(pageNo + 1)"><i class="bi bi-chevron-right"></i></button>
                 </div>
             }
         </div>

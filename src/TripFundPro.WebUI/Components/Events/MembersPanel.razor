@@ -50,24 +50,24 @@
     <ChildContent>
         <ErrorAlert Message="@formError" />
         <div class="mb-3">
-            <label class="form-label">Name</label>
-            <input class="form-control" @bind="form.DisplayName" maxlength="100" />
+            <label class="form-label" for="member-name">Name</label>
+            <input id="member-name" class="form-control" @bind="form.DisplayName" maxlength="100" />
         </div>
         <div class="row g-2 mb-3">
             <div class="col-sm-6">
-                <label class="form-label">Phone</label>
-                <input class="form-control" type="tel" @bind="form.Phone" maxlength="30" />
+                <label class="form-label" for="member-phone">Phone</label>
+                <input id="member-phone" class="form-control" type="tel" @bind="form.Phone" maxlength="30" />
             </div>
             <div class="col-sm-6">
-                <label class="form-label">Email</label>
-                <input class="form-control" type="email" @bind="form.Email" maxlength="256" />
+                <label class="form-label" for="member-email">Email</label>
+                <input id="member-email" class="form-control" type="email" @bind="form.Email" maxlength="256" />
             </div>
         </div>
         <div class="form-text mb-3">If the email belongs to a registered account, that person can sign in and see this event.</div>
         <div class="row g-2">
             <div class="col-6">
-                <label class="form-label">Role</label>
-                <select class="form-select" @bind="form.Role">
+                <label class="form-label" for="member-role">Role</label>
+                <select id="member-role" class="form-select" @bind="form.Role">
                     <option value="@MemberRole.Participant">Participant</option>
                     <option value="@MemberRole.Organizer">Organizer</option>
                 </select>

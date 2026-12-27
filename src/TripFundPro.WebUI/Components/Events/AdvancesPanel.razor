@@ -64,59 +64,59 @@
         <ErrorAlert Message="@formError" />
         <div class="row g-2 mb-3">
             <div class="col-6">
-                <label class="form-label">Paid by</label>
-                <select class="form-select" @bind="form.MemberId">
+                <label class="form-label" for="adv-paid-by">Paid by</label>
+                <select id="adv-paid-by" class="form-select" @bind="form.MemberId">
                     @foreach (var m in Members.Where(m => m.IsActive || m.Id == form.MemberId)) { <option value="@m.Id">@m.DisplayName</option> }
                 </select>
             </div>
             <div class="col-6">
-                <label class="form-label">Received / held by</label>
-                <select class="form-select" @bind="form.ReceivedByMemberId">
+                <label class="form-label" for="adv-received">Received / held by</label>
+                <select id="adv-received" class="form-select" @bind="form.ReceivedByMemberId">
                     @foreach (var m in Members.Where(m => m.IsActive || m.Id == form.ReceivedByMemberId)) { <option value="@m.Id">@m.DisplayName</option> }
                 </select>
             </div>
         </div>
         <div class="row g-2 mb-3">
             <div class="col-6">
-                <label class="form-label">Type</label>
-                <select class="form-select" @bind="form.Type">
+                <label class="form-label" for="adv-type">Type</label>
+                <select id="adv-type" class="form-select" @bind="form.Type">
                     <option value="@AdvanceType.Contribution">Contribution</option>
                     <option value="@AdvanceType.Refund">Refund to member</option>
                 </select>
             </div>
             <div class="col-6">
-                <label class="form-label">Amount (@Currency)</label>
-                <InputNumber class="form-control tf-num" @bind-Value="form.Amount" step="0.01" min="0" />
+                <label class="form-label" for="adv-amount">Amount (@Currency)</label>
+                <InputNumber id="adv-amount" class="form-control tf-num" @bind-Value="form.Amount" step="0.01" min="0" />
             </div>
         </div>
         <div class="row g-2 mb-3">
             <div class="col-6">
-                <label class="form-label">Method</label>
-                <select class="form-select" @bind="form.PaymentMethod">
+                <label class="form-label" for="adv-method">Method</label>
+                <select id="adv-method" class="form-select" @bind="form.PaymentMethod">
                     @foreach (var p in Enum.GetValues<PaymentMethod>()) { <option value="@p">@p</option> }
                 </select>
             </div>
             <div class="col-6">
-                <label class="form-label">Date</label>
-                <InputDate class="form-control" @bind-Value="form.Date" />
+                <label class="form-label" for="adv-date">Date</label>
+                <InputDate id="adv-date" class="form-control" @bind-Value="form.Date" />
             </div>
         </div>
         <div class="mb-3">
-            <label class="form-label">Reference <span class="text-body-secondary small">(slip / transfer no.)</span></label>
-            <input class="form-control" @bind="form.Reference" maxlength="100" />
+            <label class="form-label" for="adv-reference">Reference <span class="text-body-secondary small">(slip / transfer no.)</span></label>
+            <input id="adv-reference" class="form-control" @bind="form.Reference" maxlength="100" />
         </div>
         <div class="mb-3">
-            <label class="form-label">Notes</label>
-            <input class="form-control" @bind="form.Notes" maxlength="1000" />
+            <label class="form-label" for="adv-notes">Notes</label>
+            <input id="adv-notes" class="form-control" @bind="form.Notes" maxlength="1000" />
         </div>
-        <label class="form-label">Bank slip / receipt</label>
-        <InputFile class="form-control" accept="image/*,application/pdf" OnChange="SlipSelected" />
+        <label class="form-label" for="adv-bank-slip">Bank slip / receipt</label>
+        <InputFile id="adv-bank-slip" class="form-control" accept="image/*,application/pdf" OnChange="SlipSelected" />
         <div class="form-text">Optional. Image or PDF up to 10 MB.</div>
     </ChildContent>
     <Footer>
         @if (editing is not null)
         {
-            <button class="btn btn-outline-danger me-auto" disabled="@busy" @onclick="Delete"><i class="bi bi-trash"></i></button>
+            <button class="btn btn-outline-danger me-auto" aria-label="Delete advance" disabled="@busy" @onclick="Delete"><i class="bi bi-trash"></i></button>
         }
         <button class="btn btn-outline-secondary" @onclick="() => showForm = false">Cancel</button>
         <button class="btn btn-primary" disabled="@busy" @onclick="Save">Save</button>
